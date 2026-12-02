@@ -666,6 +666,46 @@ function TitleScreen._build_dock(self)
 	self._mp3:set_visible(false)
 	row:add_child(mp)
 
+	local qr = UITheme.hbox(6)
+	self._quick_row = qr
+	local function pick_quick(m: string, r: string)
+		self.game_mode = m
+		self.zombie_role = r
+		if #self._mode_chips >= 2 then
+			self._mode_chips[1]:set_pressed_no_signal(m == "classic")
+			self._mode_chips[2]:set_pressed_no_signal(m == "zombie")
+		end
+		if #self._role_chips >= 2 then
+			self._role_chips[1]:set_pressed_no_signal(r == "survivor")
+			self._role_chips[2]:set_pressed_no_signal(r == "infected")
+		end
+		if self._role_row ~= nil then
+			self._role_row:set_visible(m == "zombie")
+		end
+		ctx:set_setting("game_mode", m)
+		ctx:set_setting("zombie_role", r)
+		self:_refresh_diff()
+	end
+	local q_surv = UITheme.button(UICtx.t("title_quick_surv"), "ChipButton", "", 34.0)
+	local q_inf = UITheme.button(UICtx.t("title_quick_inf"), "ChipButton", "", 34.0)
+	local q_cls = UITheme.button(UICtx.t("title_quick_classic"), "ChipButton", "", 34.0)
+	for _, qb in ipairs({ q_surv, q_inf, q_cls }) do
+		qb.toggle_mode = true
+		qb.size_flags_horizontal = W.EXPAND_FILL
+		qb:set_font_size(13)
+		qr:add_child(qb)
+	end
+	q_surv.pressed:Connect(function()
+		pick_quick("zombie", "survivor")
+	end)
+	q_inf.pressed:Connect(function()
+		pick_quick("zombie", "infected")
+	end)
+	q_cls.pressed:Connect(function()
+		pick_quick("classic", self.zombie_role)
+	end)
+	self._q_surv, self._q_inf, self._q_cls = q_surv, q_inf, q_cls
+
 	self._help = UITheme.button("HOW TO PLAY", "GlassButton", "help", 62.0)
 	self._help:set_font_size(13)
 	self._help.pressed:Connect(function()
@@ -675,6 +715,7 @@ function TitleScreen._build_dock(self)
 	-- The dock children are placed by _reflow_dock.
 	self._dock_nodes = {
 		self._greet,
+		self._quick_row,
 		self._solo,
 		self._dock_div,
 		self._mp_row,
@@ -1213,7 +1254,7 @@ function TitleScreen._reflow_dock(self, compact: boolean)
 		for _, b in { self._solo, self._help } do
 			b.size_flags_vertical = W.FILL
 		end
-		for _, c2 in ipairs({ self._greet, self._mp_row, self._dock_div }) do
+		for _, c2 in ipairs({ self._greet, self._quick_row, self._mp_row, self._dock_div }) do
 			v:add_child(c2)
 		end
 		self._mp_row:add_child(self._solo)
@@ -1297,7 +1338,22 @@ function TitleScreen.close_solo_menu(self, quiet: boolean?)
 	end
 end
 
+function TitleScreen._sync_quick_chips(self)
+	if self._q_surv ~= nil then
+		self._q_surv:set_pressed_no_signal(self.game_mode == "zombie" and self.zombie_role == "survivor")
+		self._q_inf:set_pressed_no_signal(self.game_mode == "zombie" and self.zombie_role == "infected")
+		self._q_cls:set_pressed_no_signal(self.game_mode == "classic")
+	end
+	if self._solo ~= nil then
+		local solo_key = if self.game_mode == "zombie"
+			then (if self.zombie_role == "infected" then "title_play_infected" else "title_play_survivor")
+			else "title_play_solo"
+		self._solo:set_text(UICtx.t(solo_key))
+	end
+end
+
 function TitleScreen._refresh_diff(self)
+	self:_sync_quick_chips()
 	local txt = UICtx.t("diff_desc_" .. tostring(self.difficulty))
 	if self.game_mode == "zombie" then
 		local role_key = if self.zombie_role == "infected"
@@ -1323,9 +1379,12 @@ function TitleScreen.refresh_locale(self)
 	if self._tag ~= nil then
 		self._tag:set_text(UICtx.t("title_tag"))
 	end
-	if self._solo ~= nil then
-		self._solo:set_text(UICtx.t("title_play_solo"))
+	if self._q_surv ~= nil then
+		self._q_surv:set_text(UICtx.t("title_quick_surv"))
+		self._q_inf:set_text(UICtx.t("title_quick_inf"))
+		self._q_cls:set_text(UICtx.t("title_quick_classic"))
 	end
+	self:_sync_quick_chips()
 	if self._solo_title ~= nil then
 		self._solo_title:set_text(UICtx.t("title_solo_head"))
 	end
@@ -1360,6 +1419,12 @@ function TitleScreen.refresh_locale(self)
 	end
 	if self._crate_btn ~= nil and type(self._crate_btn.refresh_locale) == "function" then
 		self._crate_btn:refresh_locale()
+	end
+	if self._shop_btn ~= nil and type(self._shop_btn.refresh_locale) == "function" then
+		self._shop_btn:refresh_locale()
+	end
+	if self._party ~= nil and type(self._party.refresh_locale) == "function" then
+		self._party:refresh_locale()
 	end
 	self:_refresh_greeting()
 	self:_refresh_mp()

@@ -19,6 +19,7 @@ local function shared(name: string): any
 end
 local Shop = shared("Shop")
 local Cosmetics = shared("Cosmetics")
+local I18n = shared("I18n")
 local TweenService = if IS_ROBLOX then game:GetService("TweenService") else nil
 
 local ShopButton = W.class(W.Control)
@@ -116,24 +117,24 @@ function ShopButton._build(self)
 	new("UICorner", { CornerRadius = UDim.new(0, 5) }, self._flag)
 	new("UIStroke", { Color = WHITE, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, self._flag)
 	self._flag_scale = new("UIScale", {}, self._flag)
-	text(card, {
-		Text = "FLAG SHOP",
-		TextSize = 17,
+	self._title = text(card, {
+		Text = I18n.t("shop_flag_title"),
+		TextSize = 15,
 		Position = UDim2.fromOffset(84, 8),
 		Size = UDim2.fromOffset(144, 20),
 		ZIndex = 5,
 	})
 	self._what = text(card, {
-		Text = "NEW FLAGS DAILY",
-		TextSize = 12,
+		Text = I18n.t("shop_flag_sub"),
+		TextSize = 11,
 		TextColor3 = LILAC,
 		Position = UDim2.fromOffset(84, 30),
 		Size = UDim2.fromOffset(144, 16),
 		ZIndex = 5,
 	})
 	self._clock = text(card, {
-		Text = "NEW IN 0:00:00",
-		TextSize = 12,
+		Text = I18n.t("shop_flag_next", "0:00:00"),
+		TextSize = 11,
 		TextColor3 = Color3.fromRGB(236, 230, 255),
 		Position = UDim2.fromOffset(84, 48),
 		Size = UDim2.fromOffset(144, 16),
@@ -151,8 +152,8 @@ function ShopButton._build(self)
 	}, body)
 	new("UICorner", { CornerRadius = UDim.new(0, 8) }, sticker)
 	new("UIStroke", { Color = WHITE, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, sticker)
-	text(sticker, {
-		Text = "NEW",
+	self._sticker_lbl = text(sticker, {
+		Text = I18n.t("shop_flag_new"),
 		TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.fromScale(1, 1),
@@ -226,10 +227,16 @@ function ShopButton.refresh(self)
 		table.insert(keys, k)
 	end
 	self._keys = keys
-	self._what.Text = if #c.sets > 0 then string.upper(c.sets[1].name) .. " FLAGS" else "NEW FLAGS DAILY"
+	self._title.Text = I18n.t("shop_flag_title")
+	self._sticker_lbl.Text = I18n.t("shop_flag_new")
+	self._what.Text = if #c.sets > 0 then string.upper(c.sets[1].name) .. " FLAGS" else I18n.t("shop_flag_sub")
 	self._what.TextColor3 = if #c.sets > 0 then PUMPKIN else LILAC
 	self._sticker.Visible = self.ctx:setting("shop_seen_day", -1) ~= c.day
 	self:_show_flag()
+end
+
+function ShopButton.refresh_locale(self)
+	self:refresh()
 end
 
 function ShopButton._show_flag(self)
@@ -253,7 +260,7 @@ function ShopButton._process(self, dt: number)
 	if Shop.day(t) ~= self._day then
 		self:refresh()
 	end
-	self._clock.Text = "NEW IN " .. FlagShop.clock(Shop.next_in(t))
+	self._clock.Text = I18n.t("shop_flag_next", FlagShop.clock(Shop.next_in(t)))
 	self._turn_t += dt
 	if self._turn_t >= ShopButton.TURN_S and #self._keys > 1 then
 		self._turn_t = 0

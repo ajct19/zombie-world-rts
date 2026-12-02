@@ -259,6 +259,9 @@ local function set_owner(self: any, t: number, nw: number)
 	if readi32(self.struct_at, t * 4) ~= 0 then
 		self:_struct_tile_changed(t, old, nw)
 	end
+	if old ~= 0 and self.o_hive_tile ~= nil and self.o_hive_tile[old] == t then
+		self:_on_hive_destroyed(old, nw, t)
+	end
 end
 
 --- True if `id` owns a 4-neighbour of `t`.
@@ -387,6 +390,7 @@ function SimState.install(C: any)
 		self.o_spawn_tile = filled(MAXO, -1)
 		self.o_killer = filled(MAXO, 0)
 		self.o_immune_until = filled(MAXO, 0)
+		self.o_hive_tile = filled(MAXO, -1)
 		self.o_peak_tiles = filled(MAXO, 0)
 		--- Owners whose conquest (Ev.CONQUEST, Sim._conquest_gold) was already announced.
 		self._conquest_sent = {} :: { [number]: boolean }

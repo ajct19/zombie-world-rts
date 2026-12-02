@@ -2064,6 +2064,102 @@ function Diag.start(Main: any)
 					rig:focus_tile(tile, rig:clamp_scale(lo + (hi - lo) * z), 0.05)
 				end
 				return "focused " .. tostring(oid) .. " tile=" .. tostring(tile)
+			elseif sub == "focus_tile" then
+				local tile = tonumber(words[3]) or -1
+				if Main.world and Main.world.rig and tile >= 0 then
+					local rig = Main.world.rig
+					local lo, hi = rig:min_scale(), rig:max_scale()
+					local z = tonumber(words[4]) or 0.25
+					rig:focus_tile(tile, rig:clamp_scale(lo + (hi - lo) * z), 0.05)
+				end
+				return "focused tile=" .. tostring(tile)
+			elseif sub == "beacon" then
+				local ui = Main.ui
+				if ui ~= nil and ui.top ~= nil and ui.top.hive_tapped ~= nil then
+					ui.top.hive_tapped:Fire()
+				end
+				local rig = Main.world and Main.world.rig
+				return HttpService:JSONEncode({
+					active_hives = if st ~= nil and type(st.active_hive_count) == "function" then st:active_hive_count() else 0,
+					wave_num = (st ~= nil and st.wave_num) or 0,
+					next_wave_tick = (st ~= nil and st.next_wave_tick) or 0,
+					btn_text = (ui ~= nil and ui.top ~= nil and ui.top._hive_btn ~= nil and ui.top._hive_btn.text) or "",
+					cam_x = if rig ~= nil then rig.cx else -1,
+					cam_y = if rig ~= nil then rig.cy else -1,
+				})
+			elseif sub == "purge_hive" then
+				local sim = session:local_sim()
+				if sim == nil or st == nil then
+					return "no sim"
+				end
+				local me = st.local_owner or 0
+				if me <= 0 then
+					return "no local owner"
+				end
+				local hid, htile = 0, -1
+				for id, ht in sim.o_hive_tile do
+					if id > 0 and ht ~= nil and ht >= 0 and sim.o_alive[id] then
+						hid = id
+						htile = ht
+						break
+					end
+				end
+				if hid <= 0 or htile < 0 then
+					return "no active hive"
+				end
+				local pre_troops = sim.o_troops[hid] or 0
+				local pre_gold = sim.o_gold[me] or 0
+				sim:set_owner(htile, me)
+				return HttpService:JSONEncode({
+					hive_id = hid,
+					hive_tile = htile,
+					pre_troops = pre_troops,
+					post_troops = sim.o_troops[hid] or 0,
+					pre_gold = pre_gold,
+					post_gold = sim.o_gold[me] or 0,
+					hive_tile_after = sim.o_hive_tile[hid],
+				})
+			elseif sub == "spore" then
+				local ui = Main.ui
+				if st == nil or ui == nil or ui.ctx == nil then
+					return "no ui"
+				end
+				local me = st.local_owner or 0
+				local o = if me > 0 then st.owners[me] else nil
+				if o == nil or not st:is_infected(me) then
+					return "not infected player"
+				end
+				local Wgrid, Hgrid = st.map.W, st.map.H
+				local sx = (o.spawn_tile or 0) % Wgrid
+				local sy = (o.spawn_tile or 0) // Wgrid
+				local owner_buf = st.owner
+				local target_tile = -1
+				for y = 12, Hgrid - 13, 14 do
+					for x = 12, Wgrid - 13, 14 do
+						local t = y * Wgrid + x
+						if math.abs(x - sx) + math.abs(y - sy) >= 120 and st.map:is_contestable(t) then
+							local cur = buffer.readi32(owner_buf, t * 4)
+							if cur == 0 or not st:is_infected(cur) then
+								target_tile = t
+								break
+							end
+						end
+					end
+					if target_tile >= 0 then
+						break
+					end
+				end
+				if target_tile < 0 then
+					return "no spore target"
+				end
+				local pre_tiles = o.tiles or 0
+				local pre_troops = o.troops or 0
+				ui.ctx:send({ type = "spore_drop", tile = target_tile })
+				return HttpService:JSONEncode({
+					tile = target_tile,
+					pre_tiles = pre_tiles,
+					pre_troops = pre_troops,
+				})
 			elseif sub == "atk75" then
 				local ui = Main.ui
 				if st == nil or ui == nil or ui.ctx == nil then
@@ -2236,6 +2332,18 @@ function Diag.start(Main: any)
 						and ui.title._general_btn.visible
 					) or false,
 					strain = (st ~= nil and st.strain_level) or 0,
+					wave_num = (st ~= nil and st.wave_num) or 0,
+					active_hives = if st ~= nil and type(st.active_hive_count) == "function" then st:active_hive_count() else 0,
+					hive_btn_text = (ui ~= nil and ui.top ~= nil and ui.top._hive_btn ~= nil and ui.top._hive_btn.text) or "",
+					reinforce_btn_text = (
+						ui ~= nil
+						and ui.bar ~= nil
+						and ui.bar:button("reinforce") ~= nil
+						and ui.bar:button("reinforce")._cost ~= nil
+						and ui.bar:button("reinforce")._cost.Text
+					) or "",
+					vax_thick = (me > 0 and surf ~= nil and surf._thick_border ~= nil and surf._thick_border[me] == true)
+						or false,
 					arsenal_open = (ui ~= nil and ui.arsenal ~= nil and ui.arsenal.is_open == true) or false,
 					arsenal_title = (ui ~= nil and ui.arsenal ~= nil and ui.arsenal._title_lbl ~= nil and ui.arsenal._title_lbl.text)
 						or "",

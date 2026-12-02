@@ -441,6 +441,7 @@ function MapSurface.new(parent: Instance): MapSurface
 		_bbox = {},
 		--- owner → territory skin runtime (_load_skins)
 		_skins = {},
+		_thick_border = {},
 		--- tiles waiting for a repaint (REPAINT_TILES_PER_STEP): the list, its length, the next one to
 		--- paint, and a byte a tile that is 1 while it waits
 		_queue = {} :: { number },
@@ -616,23 +617,15 @@ function MapSurface.unbind(self: MapSurface)
 	self._flags = nil
 end
 
-local ZOMBIE_MASK = buffer.create(16 * 16)
+local ZOMBIE_MASK = buffer.create(32 * 32)
 do
-	for y = 0, 15 do
-		for x = 0, 15 do
-			local v1 = (x + y) % 5 == 0 or (x - y + 32) % 7 == 0
-			local v2 = (x + y * 2) % 9 == 0 or (x * 2 - y + 32) % 11 == 0
-			local p = ((x % 6 == 2 or x % 6 == 3) and (y % 6 == 2 or y % 6 == 3))
-			local c = (x % 9 == 7 and y % 8 == 5)
-			local idx = 0
-			if c then
-				idx = 3
-			elseif p then
-				idx = 2
-			elseif v1 or v2 then
-				idx = 1
-			end
-			buffer.writeu8(ZOMBIE_MASK, y * 16 + x, idx)
+	for y = 0, 31 do
+		for x = 0, 31 do
+			-- Subtle organic bio-veins (~14%) and rare glowing spores (~4%) without noisy checkerboards
+			local wave = ((x * 3 + y * 5) % 17 == 0) or ((x * 5 - y * 3 + 64) % 19 == 0)
+			local spore = (x % 11 == 4 and y % 11 == 7) or (x % 13 == 9 and y % 13 == 2)
+			local idx = if spore then 2 elseif wave then 1 else 0
+			buffer.writeu8(ZOMBIE_MASK, y * 32 + x, idx)
 		end
 	end
 end
@@ -641,11 +634,11 @@ local function make_zombie_skin(): any
 	return {
 		zombie = true,
 		mask = ZOMBIE_MASK,
-		w = 16,
-		h = 16,
+		w = 32,
+		h = 32,
 		scale = 1,
-		fills = { 0, 0, 0 },
-		fills_hi = { 0, 0, 0 },
+		fills = { 0, 0 },
+		fills_hi = { 0, 0 },
 	}
 end
 
@@ -724,6 +717,10 @@ function MapSurface.refresh_palette(self: MapSurface)
 	local alpha = MapSurface.TERRITORY_ALPHA
 	local hi_k = 1.0 + MapSurface.HIGHLIGHT_BRIGHTEN
 	local skins = (self :: any)._skins
+	local thick = (self :: any)._thick_border
+	if thick ~= nil then
+		table.clear(thick)
+	end
 	for id, o in st.owners do
 		if id <= 0 or id >= MAX_OWNERS then
 			continue
@@ -737,43 +734,51 @@ function MapSurface.refresh_palette(self: MapSurface)
 		end
 		local fr, fg, fb = saturate(r, g, b, sat)
 		local infected = type(st.is_infected) == "function" and st:is_infected(id)
+		local vax = not infected and type(st.vaccine_active) == "function" and st:vaccine_active(id)
 		local sk = if skins ~= nil then skins[id] else nil
 		if infected then
+			if thick ~= nil then
+				thick[id] = true
+			end
 			if skins ~= nil and (sk == nil or not sk.zombie) then
 				sk = make_zombie_skin()
 				skins[id] = sk
 			end
-			-- Deep dark necrotic violet-charcoal base + glowing bio-green borders and 3 dense creep layers
-			local nr = 0.09 + r * 0.10
-			local ng = 0.04 + g * 0.06
-			local nb = 0.14 + b * 0.10
-			local za = math.min(255, alpha + 58)
+			-- Clean deep emerald-plague base + organic veins & glowing bio-green border
+			local nr = math.clamp(14 / 255 + r * 0.04, 0, 1)
+			local ng = math.clamp(42 / 255 + g * 0.06, 0, 1)
+			local nb = math.clamp(24 / 255 + b * 0.04, 0, 1)
+			local za = math.min(255, alpha + 52)
 			writeu32(self.pal_fill, id * 4, pack(nr * 255, ng * 255, nb * 255, za))
 			writeu32(
 				self.pal_fill_hi,
 				id * 4,
 				pack(contrast(nr, hi_k) * 255, contrast(ng, hi_k) * 255, contrast(nb, hi_k) * 255, za)
 			)
-			writeu32(self.pal_border, id * 4, pack(62, 255, 48, 255))
+			writeu32(self.pal_border, id * 4, pack(57, 255, 20, 255))
 			writeu32(self.pal_border_hi, id * 4, pack(170, 255, 110, 255))
 			if sk ~= nil then
-				sk.fills[1] = pack(57, 255, 20, 245)
-				sk.fills_hi[1] = pack(140, 255, 95, 255)
-				sk.fills[2] = pack(198, 255, 36, 250)
-				sk.fills_hi[2] = pack(235, 255, 130, 255)
-				sk.fills[3] = pack(255, 46, 99, 250)
-				sk.fills_hi[3] = pack(255, 115, 155, 255)
+				sk.fills[1] = pack(32, 108, 52, 240)
+				sk.fills_hi[1] = pack(64, 155, 86, 250)
+				sk.fills[2] = pack(78, 255, 48, 248)
+				sk.fills_hi[2] = pack(160, 255, 120, 255)
 			end
 		else
 			if skins ~= nil and sk ~= nil and sk.zombie then
 				skins[id] = nil
 				sk = nil
 			end
-			writeu32(self.pal_fill, id * 4, pack(fr * 255, fg * 255, fb * 255, alpha))
+			if vax and thick ~= nil then
+				thick[id] = true
+			end
+			local fill_r = if vax then math.min(1, fr * 0.75 + 0.05) else fr
+			local fill_g = if vax then math.min(1, fg * 0.75 + 0.22) else fg
+			local fill_b = if vax then math.min(1, fb * 0.75 + 0.25) else fb
+			writeu32(self.pal_fill, id * 4, pack(fill_r * 255, fill_g * 255, fill_b * 255, alpha))
 			writeu32(
 				self.pal_fill_hi,
 				id * 4,
-				pack(contrast(fr, hi_k) * 255, contrast(fg, hi_k) * 255, contrast(fb, hi_k) * 255, alpha)
+				pack(contrast(fill_r, hi_k) * 255, contrast(fill_g, hi_k) * 255, contrast(fill_b, hi_k) * 255, alpha)
 			)
 			if sk ~= nil and sk.fills ~= nil then
 				local a2 = Cosmetics.skin_alpha(sk.skin)
@@ -796,7 +801,9 @@ function MapSurface.refresh_palette(self: MapSurface)
 		end
 		local br, bg, bb
 		if infected then
-			br, bg, bb = 0.22, 1.0, 0.08
+			br, bg, bb = 57 / 255, 1.0, 20 / 255
+		elseif vax then
+			br, bg, bb = 0.05, 0.94, 1.0
 		else
 			br, bg, bb = darken(r, g, b, MapSurface.BORDER_DARKEN)
 		end
@@ -850,13 +857,20 @@ function MapSurface.tile_pixel(self: MapSurface, i: number): number
 	local nn = if i >= W then readi32(own, (i - W) * 4) else -1
 	local ns = if i < N - W then readi32(own, (i + W) * 4) else -1
 	local hl = o == self.hover
+	local thick = (self :: any)._thick_border ~= nil and (self :: any)._thick_border[o] == true
 	local border = nw ~= o or ne ~= o or nn ~= o or ns ~= o
-	if not border and hl then
-		-- highlight thicken: Chebyshev distance 1 (the diagonals; never off the map here)
+	if not border and (hl or thick) and x > 0 and x < W - 1 and i >= W and i < N - W then
+		-- highlight / bio-plague / vaccine thicken: Chebyshev distance 1
 		border = readi32(own, (i - W - 1) * 4) ~= o
 			or readi32(own, (i - W + 1) * 4) ~= o
 			or readi32(own, (i + W - 1) * 4) ~= o
 			or readi32(own, (i + W + 1) * 4) ~= o
+	end
+	if not border and thick and x >= 2 and x < W - 2 and i >= W * 2 and i < N - W * 2 then
+		border = readi32(own, (i - 2) * 4) ~= o
+			or readi32(own, (i + 2) * 4) ~= o
+			or readi32(own, (i - W * 2) * 4) ~= o
+			or readi32(own, (i + W * 2) * 4) ~= o
 	end
 	local def = readu8(self.defended, i) ~= 0
 	if border then
@@ -960,6 +974,7 @@ local function paint_queue(self: MapSurface, head: number, last: number)
 	local fallout = st0 == nil or (tonumber(st0.fallout_count) or 1) > 0
 	local hover = self.hover
 	local skins = (self :: any)._skins
+	local thick = (self :: any)._thick_border
 	local st = self._state
 	local alliances = if st ~= nil then st.alliances else nil
 	if alliances ~= nil and next(alliances) == nil then
@@ -973,7 +988,7 @@ local function paint_queue(self: MapSurface, head: number, last: number)
 		local o = readi32(own, k)
 		local x = i % W
 		local y = i // W
-		if (fallout and band(readu8(flags, i), F_FALLOUT) ~= 0) or o >= MAX_OWNERS or (o > 0 and skins[o] ~= nil) then
+		if (fallout and band(readu8(flags, i), F_FALLOUT) ~= 0) or o >= MAX_OWNERS or (o > 0 and (skins[o] ~= nil or (thick ~= nil and thick[o] == true))) then
 			composite(self, i)
 		elseif o <= 0 then
 			writeu32(comp, k, readu32(terrain, k))
@@ -1169,7 +1184,12 @@ function MapSurface._sweep(self: MapSurface, owner: number, fill: boolean)
 			return
 		end
 	end
-	table.insert(self._sweeps, { owner = owner, fill = fill, y = -1 })
+	local job = { owner = owner, fill = fill, y = -1 }
+	if self._state ~= nil and owner == self._state.local_owner then
+		table.insert(self._sweeps, 1, job)
+	else
+		table.insert(self._sweeps, job)
+	end
 end
 
 --- An alliance between `a` and `b` formed or ended: the border tiles of each where the two owners' boxes

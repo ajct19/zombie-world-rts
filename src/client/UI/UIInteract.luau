@@ -113,8 +113,8 @@ function UIInteract.select_action(self: any, kind: string)
 		self:_float(tostring(av.reason), "info", T().RED, self:_anchor_pos(b))
 		return
 	end
-	if kind == "reinforce" then
-		-- the Arsenal's Reinforcements: an order, not a placement
+	if kind == "reinforce" and not ctx.rules:is_zombie_infected() then
+		-- the Arsenal's Reinforcements / Survivor Vaccine: immediate activation
 		self:cancel_aim(false)
 		ctx:send({ type = "reinforce" })
 		ctx:sfx("confirm")
@@ -625,6 +625,12 @@ function UIInteract._place(self: any, tile: number, pos: Vector2)
 	if pl.tile ~= nil then
 		tile = pl.tile -- the snapped site / the structure an upgrade applies to
 	end
+	if kind == "reinforce" and ctx.rules:is_zombie_infected() then
+		ctx:send({ type = "spore_drop", tile = tile })
+		self:_float(I18n.t("spore_dropped"), "attack", Color3.fromRGB(57, 255, 20), pos)
+		self:cancel_aim(false)
+		return
+	end
 	if UIRules.is_nuke(kind) then
 		local now = UICtx.msec()
 		local confirmed = self._confirm_tile >= 0
@@ -689,16 +695,20 @@ end
 --- Preview on the globe for `kind` at `t` given its placement result (snapped site, upgrade level).
 function UIInteract._show_aim(self: any, t: number, pl: { [string]: any }, locked: boolean?)
 	local ctx = self.ctx
+	local is_spore = self.aim_kind == "reinforce" and ctx.rules:is_zombie_infected()
 	local nuke = UIRules.is_nuke(self.aim_kind)
 	local ok = locked or (pl.ok == true)
 	local at = if ok then (tonumber(pl.tile) or t) else t
-	local radius = if nuke then UIRules.nuke_radius(self.aim_kind) else 0
+	local radius = if nuke
+		then UIRules.nuke_radius(self.aim_kind)
+		elseif is_spore then math.max(5.0, (UITheme.core("Rules").SPORE_DROP_RADIUS or 10) / ((ctx.state and ctx.state.map and ctx.state.map.k_lin) or 1.0))
+		else 0
 	if self.aim_kind == "mirv" then
 		-- The MIRV rains over the whole target nation: highlight it instead of a huge circle.
 		radius = 0
 		ctx:world_call("set_selected_owner", { if ok then ctx.state:tile_owner(at) else 0 })
 	end
-	ctx:set_aim(if nuke then "nuke" else "build", at, radius, ok, self.aim_kind, tonumber(pl.level) or 1)
+	ctx:set_aim(if is_spore then "spore_drop" elseif nuke then "nuke" else "build", at, radius, ok, self.aim_kind, tonumber(pl.level) or 1)
 end
 
 --- Touch: put the ghost where a tap at `tile` really builds / aims, with ✓ / ✕ beside it.
@@ -735,6 +745,9 @@ function UIInteract._ghost_caption(self: any, kind: string, pl: { [string]: any 
 	if kind == "warship" then
 		return I18n.t("ui_patrol_here", cost)
 	end
+	if kind == "reinforce" and ctx.rules:is_zombie_infected() then
+		return I18n.t("spore_title") .. " · " .. I18n.t("free")
+	end
 	if UIRules.is_nuke(kind) then
 		local n_sam = tonumber(ctx:world_call("aim_sams")) or 0
 		if n_sam > 0 and kind ~= "mirv" then
@@ -768,7 +781,10 @@ function UIInteract.confirm_ghost(self: any)
 		self:_move_ghost(self._ghost_raw, self._ghost_anchor)
 		return
 	end
-	if UIRules.is_nuke(kind) then
+	if kind == "reinforce" and ctx.rules:is_zombie_infected() then
+		ctx:send({ type = "spore_drop", tile = self._ghost_tile })
+		self:_float(I18n.t("spore_dropped"), "attack", Color3.fromRGB(57, 255, 20), at)
+	elseif UIRules.is_nuke(kind) then
 		ctx:send({ type = "nuke", kind = kind, tile = self._ghost_tile })
 		self:_float(UIRules.TITLES[kind] .. " launched", kind, T().RED, at)
 	else

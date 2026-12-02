@@ -394,6 +394,9 @@ function Session.start_title(self: any)
 		max_humans = 0,
 		time_limit_s = 0,
 		map_id = Session.TITLE_MAP_ID,
+		game_mode = "zombie",
+		zombie_role = "survivor",
+		outbreak_delay_ticks = 2,
 	}, "")
 end
 

@@ -56,8 +56,13 @@ Coach.TIPS = {
 		desktop = "You are under attack! Track every front in the Attacks panel. Defense Posts (4) make borders much harder to take.",
 		touch = "You are under attack! Track every front in the Attacks panel. Defense Posts make borders much harder to take.",
 	},
+	bio = {
+		icon = "skull",
+		desktop = "Bio-Hives (☣) spawned! Click LOCATE at the top to see them, use VACCINE for a 20s shield, or destroy Hives for +150K gold!",
+		touch = "Bio-Hives (☣) spawned! Tap LOCATE at the top to see them, use VACCINE for a 20s shield, or destroy Hives for +150K gold!",
+	},
 }
-Coach.PRIORITY = { "attacked", "floor", "select", "expand", "contact", "tray", "ratio", "city", "boat" }
+Coach.PRIORITY = { "bio", "attacked", "floor", "select", "expand", "contact", "tray", "ratio", "city", "boat" }
 Coach.LIFETIME = 16.0
 --- Keep-out rects (the YOU label) cost this many times their overlap area, with this margin (px).
 Coach.KEEPOUT_WEIGHT = 12.0

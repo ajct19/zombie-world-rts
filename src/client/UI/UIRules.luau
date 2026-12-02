@@ -183,7 +183,19 @@ function UIRules.is_zombie_survivor(self: any): boolean
 	return me <= 0 or not s:is_infected(me)
 end
 
+function UIRules.is_zombie_infected(self: any): boolean
+	local s = self.ctx and self.ctx.state
+	if s == nil or s.game_mode ~= "zombie" then
+		return false
+	end
+	local me = self.ctx:me()
+	return me > 0 and s:is_infected(me)
+end
+
 function UIRules.title_of(self: any, kind: string): string
+	if kind == "reinforce" and self:is_zombie_infected() then
+		return I18n().t("spore_title")
+	end
 	if self:is_zombie_survivor() then
 		if kind == "defense" then
 			return I18n().t("bunker_title")
@@ -197,6 +209,9 @@ function UIRules.title_of(self: any, kind: string): string
 end
 
 function UIRules.short_of(self: any, kind: string): string
+	if kind == "reinforce" and self:is_zombie_infected() then
+		return I18n().t("spore_short")
+	end
 	if self:is_zombie_survivor() then
 		if kind == "defense" then
 			return I18n().t("bunker_short")
@@ -210,6 +225,9 @@ function UIRules.short_of(self: any, kind: string): string
 end
 
 function UIRules.blurb_of(self: any, kind: string): string
+	if kind == "reinforce" and self:is_zombie_infected() then
+		return I18n().t("spore_blurb")
+	end
 	if self:is_zombie_survivor() then
 		if kind == "defense" then
 			return I18n().t("bunker_blurb")
@@ -222,7 +240,7 @@ end
 
 --- True when `kind` is an Arsenal kind the player hasn't unlocked.
 function UIRules.arsenal_locked(self: any, kind: string): boolean
-	if kind == "reinforce" and self:is_zombie_survivor() then
+	if kind == "reinforce" and (self:is_zombie_survivor() or self:is_zombie_infected()) then
 		return false
 	end
 	local it = Arsenal().item_for(kind)
@@ -555,7 +573,7 @@ end
 function UIRules.cost(self: any, kind: string): number
 	local ctx = self.ctx
 	if kind == "reinforce" then
-		return if self:is_zombie_survivor() then 0 else Rules().REINFORCE_COST
+		return if (self:is_zombie_survivor() or self:is_zombie_infected()) then 0 else Rules().REINFORCE_COST
 	end
 	if ctx.state == nil then
 		return UIRules.rules_cost(kind, 0)
@@ -682,7 +700,7 @@ function UIRules.availability(self: any, kind: string): { [string]: any }
 			out.reason = I.t("avail_ready_in", T().fmt_time(math.ceil(wait / Defs.TICK_RATE)))
 			return out
 		end
-		if not self:is_zombie_survivor() and Rules().reinforce_troops(o.troops or 0, o.max_troops or 0) <= 0 then
+		if not self:is_zombie_survivor() and not self:is_zombie_infected() and Rules().reinforce_troops(o.troops or 0, o.max_troops or 0) <= 0 then
 			out.reason = I.t("avail_cap_full")
 			return out
 		end
@@ -912,6 +930,22 @@ end
 --- {ok, reason, warn, tile, upgrade, level} for placing `kind` at `tile` (availability is checked
 --- separately). Structures snap / upgrade like the Sim (resolve_placement).
 function UIRules.placement(self: any, kind: string, tile: number): { [string]: any }
+	if kind == "reinforce" and self:is_zombie_infected() then
+		local ctx = self.ctx
+		local s = ctx.state
+		local out = { ok = false, tile = tile, reason = "", warn = "", upgrade = false, sid = 0, level = 1 } :: { [string]: any }
+		if s == nil or tile < 0 or not s.map:is_contestable(tile) then
+			out.reason = I18n().t("spore_place_hint")
+			return out
+		end
+		local owner = s:tile_owner(tile)
+		if owner > 0 and (owner == ctx:me() or (type(s.is_infected) == "function" and s:is_infected(owner))) then
+			out.reason = I18n().t("spore_place_hint")
+			return out
+		end
+		out.ok = true
+		return out
+	end
 	if UIRules.is_nuke(kind) then
 		return self:_placement_exact(kind, tile)
 	end

@@ -11,6 +11,7 @@ local SocialService = game:GetService("SocialService")
 local UITheme = require("./UITheme")
 local W = require("./Widgets")
 local GlassPanel = require("./GlassPanel")
+local UICtx = require("./UICtx")
 local Scroll = (require("./HelpOverlay") :: any).Scroll
 
 local PartyPanel = W.class(W.Control)
@@ -54,9 +55,10 @@ function PartyPanel.new(c: any)
 	local ic = T.icon_rect("users", 18.0, T.CYAN)
 	ic.size_flags_vertical = W.SHRINK_CENTER
 	head:add_child(ic)
-	local title = T.label("PARTY", 14, 800, T.TEXT, 2)
+	local title = T.label(UICtx.t("party_title"), 14, 800, T.TEXT, 2)
 	title.size_flags_horizontal = W.EXPAND_FILL
 	title.size_flags_vertical = W.SHRINK_CENTER
+	self._title_lbl = title
 	head:add_child(title)
 	self._count = T.label("", 12, 600, T.TEXT_2)
 	self._count.size_flags_vertical = W.SHRINK_CENTER
@@ -71,7 +73,7 @@ function PartyPanel.new(c: any)
 	self._hint:set_min_size(Vector2.new(PartyPanel.WIDTH - 28, 0))
 	v:add_child(self._hint)
 	local btns = T.hbox(8)
-	self._invite_btn = T.button("INVITE", "GlassButton", "users", 36.0)
+	self._invite_btn = T.button(UICtx.t("party_invite"), "GlassButton", "users", 36.0)
 	self._invite_btn:set_font_size(12)
 	self._invite_btn:add_theme_constant_override("icon_max_width", 14)
 	self._invite_btn.size_flags_horizontal = W.EXPAND_FILL
@@ -79,7 +81,7 @@ function PartyPanel.new(c: any)
 		self:open_list()
 	end)
 	btns:add_child(self._invite_btn)
-	self._leave_btn = T.button("LEAVE", "GhostButton", "exit", 36.0)
+	self._leave_btn = T.button(UICtx.t("party_leave"), "GhostButton", "exit", 36.0)
 	self._leave_btn:set_font_size(12)
 	self._leave_btn:add_theme_constant_override("icon_max_width", 14)
 	self._leave_btn.pressed:Connect(function()
@@ -89,7 +91,7 @@ function PartyPanel.new(c: any)
 	v:add_child(btns)
 
 	-- phones: the button that opens / closes the panel
-	self._pill = T.button("PARTY", "GlassButton", "users", 40.0)
+	self._pill = T.button(UICtx.t("party_title"), "GlassButton", "users", 40.0)
 	self._pill:set_font_size(12)
 	self._pill:add_theme_constant_override("icon_max_width", 16)
 	self._pill.pressed:Connect(function()
@@ -270,11 +272,12 @@ function PartyPanel.set_state(self, st: any)
 	self._invite_btn:set_disabled(n >= max)
 	self._hint:set_text(
 		if n < 2
-			then "Play public matches with friends: in a team game you're on the same team."
-			elseif leader then "You pick the match. Your party comes with you."
-			else "Your party leader picks the match."
+			then UICtx.t("party_hint_empty")
+			elseif leader then UICtx.t("party_hint_leader")
+			else UICtx.t("party_hint_member")
 	)
-	self._pill:set_text(if n >= 2 then ("PARTY  %d"):format(n) elseif #self._invites:get_children() > 0 then "PARTY  •" else "PARTY")
+	local ptitle = UICtx.t("party_title")
+	self._pill:set_text(if n >= 2 then (ptitle .. "  " .. tostring(n)) elseif #self._invites:get_children() > 0 then (ptitle .. "  •") else ptitle)
 	if #self._invites:get_children() > 0 then
 		-- an invite to answer: phones open the panel
 		self._open = true
@@ -283,6 +286,19 @@ function PartyPanel.set_state(self, st: any)
 		self:_refresh_list()
 	end
 	self:apply_layout()
+end
+
+function PartyPanel.refresh_locale(self)
+	if self._title_lbl ~= nil then
+		self._title_lbl:set_text(UICtx.t("party_title"))
+	end
+	if self._invite_btn ~= nil then
+		self._invite_btn:set_text(UICtx.t("party_invite"))
+	end
+	if self._leave_btn ~= nil then
+		self._leave_btn:set_text(UICtx.t("party_leave"))
+	end
+	self:set_state(self.state)
 end
 
 function PartyPanel.open_list(self)

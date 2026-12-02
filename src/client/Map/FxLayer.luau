@@ -225,6 +225,7 @@ function FxLayer.new(parent: Instance, view: any)
 	self._warheads_counted = -1.0
 	self._bonus = {} :: { Bonus }
 	self._bonus_gui = {} :: { BonusGui }
+	self._hive_gui = {} :: { any }
 	-- Fetch the atlas now: a cold download outlasts the 2.5 s conquest popup.
 	task.spawn(function()
 		pcall(function()
@@ -273,6 +274,12 @@ function FxLayer.unbind(self: any)
 		g.flag.Visible = false
 		g.banner.Visible = false
 		g.gold.Visible = false
+	end
+	for _, g in self._hive_gui do
+		if g.vis then
+			g.vis = false
+			g.holder.Visible = false
+		end
 	end
 end
 
@@ -358,6 +365,127 @@ function FxLayer._warhead_debris(self: any, tile: number): boolean
 	end
 	local p = FxLayer.WARHEAD_DEBRIS / math.max(1, #landed + self._warheads_flying)
 	return FxLayer.seeded_random(tile * 31 + 7) < p
+end
+
+local COL_BIO_GREEN = Color3.fromRGB(57, 255, 20)
+local COL_BIO_WAVE = Color3.fromRGB(125, 255, 65)
+local COL_BIO_VAX = Color3.fromRGB(40, 235, 255)
+local COL_BIO_GOLD = Color3.fromRGB(255, 215, 70)
+
+function FxLayer.on_bio_event(self: any, ev_kind: string, a1: any, _a2: any, _a3: any)
+	local tile = tonumber(a1) or -1
+	if tile < 0 then
+		return
+	end
+	if ev_kind == "fx_outbreak" then
+		add(self, tile, 6, 95, 1.6, COL_BIO_GREEN, true)
+		add(self, tile, 4, 52, 1.0, COL_BIO_WAVE, false)
+	elseif ev_kind == "fx_wave" then
+		add(self, tile, 8, 130, 1.8, COL_BIO_WAVE, true)
+	elseif ev_kind == "hive_purged" then
+		add(self, tile, 8, 140, 1.8, COL_BIO_VAX, true)
+		add(self, tile, 6, 85, 1.3, COL_BIO_GOLD, false)
+	elseif ev_kind == "spore_drop" then
+		add(self, tile, 4, 72, 1.4, COL_BIO_GREEN, true)
+	elseif ev_kind == "vaccine" then
+		add(self, tile, 10, 125, 1.6, COL_BIO_VAX, true)
+	end
+end
+
+local function hives_step(self: any, cam: any, now: number)
+	local st = self._state
+	local n = 0
+	if st ~= nil and st.game_mode == "zombie" and type(st.hives) == "table" and st.map ~= nil then
+		local W = st.map.W or Defs.W
+		local pool = self._hive_gui
+		for id, tile in st.hives do
+			local o = st.owners[id]
+			if o == nil or not o.alive or tile < 0 then
+				continue
+			end
+			local x, y = cam:map_to_screen(tile % W + 0.5, tile // W + 0.5)
+			if not cam:on_screen(x, y, 48) then
+				continue
+			end
+			n += 1
+			local g = pool[n]
+			if g == nil then
+				local holder = Instance.new("Frame")
+				holder.Name = "BioHive"
+				holder.AnchorPoint = Vector2.new(0.5, 0.5)
+				holder.BackgroundTransparency = 1
+				holder.BorderSizePixel = 0
+				holder.ZIndex = FxLayer.Z + 4
+				local pulse = Instance.new("Frame")
+				pulse.Name = "Pulse"
+				pulse.AnchorPoint = Vector2.new(0.5, 0.5)
+				pulse.Position = UDim2.fromScale(0.5, 0.5)
+				pulse.BackgroundColor3 = COL_BIO_GREEN
+				pulse.BackgroundTransparency = 0.85
+				pulse.BorderSizePixel = 0
+				pulse.ZIndex = FxLayer.Z + 4
+				local pc = Instance.new("UICorner")
+				pc.CornerRadius = UDim.new(0.5, 0)
+				pc.Parent = pulse
+				local ps = Instance.new("UIStroke")
+				ps.Color = COL_BIO_GREEN
+				ps.Thickness = 2
+				ps.Parent = pulse
+				pulse.Parent = holder
+				local core = Instance.new("Frame")
+				core.Name = "Core"
+				core.AnchorPoint = Vector2.new(0.5, 0.5)
+				core.Position = UDim2.fromScale(0.5, 0.5)
+				core.BackgroundColor3 = Color3.fromRGB(12, 26, 16)
+				core.BackgroundTransparency = 0.08
+				core.BorderSizePixel = 0
+				core.ZIndex = FxLayer.Z + 5
+				local cc = Instance.new("UICorner")
+				cc.CornerRadius = UDim.new(0.5, 0)
+				cc.Parent = core
+				local cs = Instance.new("UIStroke")
+				cs.Color = COL_BIO_GREEN
+				cs.Thickness = 2.2
+				cs.Parent = core
+				local lbl = Instance.new("TextLabel")
+				lbl.Name = "Icon"
+				lbl.AnchorPoint = Vector2.new(0.5, 0.5)
+				lbl.Position = UDim2.fromScale(0.5, 0.5)
+				lbl.Size = UDim2.fromScale(1, 1)
+				lbl.BackgroundTransparency = 1
+				lbl.FontFace = FxLayer.GOLD_FONT
+				lbl.Text = "☣"
+				lbl.TextColor3 = Color3.fromRGB(165, 255, 110)
+				lbl.TextScaled = true
+				lbl.ZIndex = FxLayer.Z + 6
+				lbl.Parent = core
+				core.Parent = holder
+				holder.Parent = self.root
+				g = { holder = holder, pulse = pulse, pulse_stroke = ps, core = core, vis = true }
+				pool[n] = g
+			end
+			if not g.vis then
+				g.vis = true
+				g.holder.Visible = true
+			end
+			local base = math.clamp(cam.scale * 22, 26, 40)
+			local s01 = 0.5 + 0.5 * math.sin(now * 4.2 + id * 1.3)
+			local pd = base * (1.18 + 0.48 * s01)
+			g.holder.Position = UDim2.fromOffset(x, y)
+			g.holder.Size = UDim2.fromOffset(pd + 6, pd + 6)
+			g.core.Size = UDim2.fromOffset(base, base)
+			g.pulse.Size = UDim2.fromOffset(pd, pd)
+			g.pulse_stroke.Transparency = 0.15 + 0.72 * s01
+			g.pulse.BackgroundTransparency = 0.82 + 0.16 * s01
+		end
+	end
+	for j = n + 1, #self._hive_gui do
+		local g = self._hive_gui[j]
+		if g.vis then
+			g.vis = false
+			g.holder.Visible = false
+		end
+	end
 end
 
 --- GameState.nuke_detonated(uid, kind, tile, radius, owner).
@@ -1010,6 +1138,7 @@ function FxLayer.tick(self: any, _dt: number)
 	-- (the debris over the fireball, pushed after it)
 	bursts_step(self, cam, now, self._debris, self._debris_gui, FxLayer.Z + 2)
 	bonus_step(self, cam, now)
+	hives_step(self, cam, now)
 end
 
 return FxLayer

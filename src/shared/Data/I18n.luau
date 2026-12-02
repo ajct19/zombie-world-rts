@@ -33,8 +33,12 @@ local function detect_lang(): string
 		end
 		local locService = game:GetService("LocalizationService")
 		local locId = locService.RobloxLocaleId
-		if type(locId) == "string" and locId ~= "" then
-			return norm_lang(locId)
+		if type(locId) == "string" and locId ~= "" and norm_lang(locId) == "ru" then
+			return "ru"
+		end
+		local sysId = locService.SystemLocaleId
+		if type(sysId) == "string" and sysId ~= "" and norm_lang(sysId) == "ru" then
+			return "ru"
 		end
 		local Players = game:GetService("Players")
 		local lp = Players.LocalPlayer
@@ -125,7 +129,7 @@ local STRINGS: { [string]: { [string]: string } } = {
 		spawn_ready = "TAP LAND TO DROP",
 		spawn_waiting = "Deploying commanders…",
 		spawn_classic_sub = "Pick your starting territory before nations awaken.",
-		spawn_zombie_sub = "Pick a defensible homeland. Bio-outbreaks erupt 3s after start!",
+		spawn_zombie_sub = "Pick a defensible homeland. Bio-outbreaks erupt 12s after start!",
 		spawn_infected_sub = "Choose Ground Zero. Prepare to consume adjacent tribes and nations.",
 
 		bar_build = "Build",
@@ -750,6 +754,40 @@ local STRINGS: { [string]: { [string]: string } } = {
 		spec_watching_mp = "Watching this match · drag to look around, click a nation",
 		spec_conquered_by = "Conquered by %s · the war goes on without you",
 		spec_fell = "Your nation fell · the war goes on without you",
+
+		top_hives_btn = "☣ HIVES: %d  ·  WAVE %d (%s)  ·  LOCATE →",
+		top_hives_only = "☣ HIVES: %d  ·  LOCATE →",
+		alert_wave = "HORDE WAVE %d!",
+		alert_wave_sub = "Active Bio-Hives surged +25%% troops! Capture or nuke ☣ Hives!",
+		alert_hive_purged = "BIO-HIVE DESTROYED!",
+		alert_hive_purged_sub = "%s's Hive collapsed (-65%% troops)! +150K gold bounty.",
+		spore_title = "Spore Drop",
+		spore_short = "Spores",
+		spore_blurb = "FREE! Drop spores onto ANY land behind enemy lines to open a new beachhead (+15K troops).",
+		spore_ready = "FREE  ·  Click any land",
+		spore_dropped = "Spores deployed!",
+		spore_place_hint = "Pick enemy or neutral land for Spore Drop",
+		bar_vax_btn = "VACCINE",
+		bar_vax_shield = "SHIELD %ds",
+		bar_spore_btn = "SPORES",
+		bar_cd_short = "%ds",
+		title_play_survivor = "PLAY: SURVIVE PLAGUE",
+		title_play_infected = "PLAY: INFECT THE WORLD",
+		title_quick_surv = "☣ Survive",
+		title_quick_inf = "☣ Infect",
+		title_quick_classic = "Classic",
+		party_title = "PARTY",
+		party_invite = "INVITE",
+		party_leave = "LEAVE",
+		party_hint_empty = "Play public matches with friends: in a team game you're on the same team.",
+		party_hint_leader = "You pick the match. Your party comes with you.",
+		party_hint_member = "Your party leader picks the match.",
+		shop_flag_title = "FLAG SHOP",
+		shop_flag_sub = "NEW FLAGS DAILY",
+		shop_flag_new = "NEW",
+		shop_flag_next = "NEW IN %s",
+		coach_bio_d = "Bio-Hives (☣) spawned! Click LOCATE at the top to see them, use VACCINE for a 20s shield, or destroy Hives for +150K gold!",
+		coach_bio_t = "Bio-Hives (☣) spawned! Tap LOCATE at the top to see them, use VACCINE for a 20s shield, or destroy Hives for +150K gold!",
 	},
 	ru = {
 		lang_code = "RU",
@@ -827,7 +865,7 @@ local STRINGS: { [string]: { [string]: string } } = {
 		spawn_ready = "ВЫБЕРИТЕ ЗЕМЛЮ",
 		spawn_waiting = "Высадка командиров…",
 		spawn_classic_sub = "Выберите стартовый регион до пробуждения наций.",
-		spawn_zombie_sub = "Займите удобный плацдарм. Очаги вспыхнут через 3с!",
+		spawn_zombie_sub = "Займите удобный плацдарм. Очаги вспыхнут через 12с!",
 		spawn_infected_sub = "Выберите Нулевую точку, чтобы поглотить соседей.",
 
 		bar_build = "Стройка",
@@ -1452,6 +1490,40 @@ local STRINGS: { [string]: { [string]: string } } = {
 		spec_watching_mp = "Наблюдение за матчем · двигайте камеру, кликайте по странам",
 		spec_conquered_by = "Вас захватил(а) %s · война продолжается",
 		spec_fell = "Ваша держава пала · война продолжается",
+
+		top_hives_btn = "☣ УЛЬЕВ: %d  ·  ВОЛНА %d (%s)  ·  НАЙТИ →",
+		top_hives_only = "☣ УЛЬЕВ: %d  ·  НАЙТИ →",
+		alert_wave = "ВОЛНА ОРДЫ %d!",
+		alert_wave_sub = "Живые Ульи получили +25%% войск! Захватывайте или бомбите Ульи ☣!",
+		alert_hive_purged = "УЛЕЙ УНИЧТОЖЕН!",
+		alert_hive_purged_sub = "Улей %s разрушен (-65%% войск)! Награда +150K золота.",
+		spore_title = "Споровый выброс",
+		spore_short = "Споры",
+		spore_blurb = "БЕСПЛАТНО! Сбросьте споры на ЛЮБУЮ сушу в тылу врага, чтобы открыть плацдарм (+15K войск).",
+		spore_ready = "БЕСПЛ.  ·  Клик по суше",
+		spore_dropped = "Споры сброшены!",
+		spore_place_hint = "Выберите вражескую или свободную сушу",
+		bar_vax_btn = "ВАКЦИНА",
+		bar_vax_shield = "ЩИТ %dс",
+		bar_spore_btn = "СПОРЫ",
+		bar_cd_short = "%dс",
+		title_play_survivor = "ИГРАТЬ: ВЫЖИТЬ В ЧУМЕ",
+		title_play_infected = "ИГРАТЬ: ЗАРАЗИТЬ МИР",
+		title_quick_surv = "☣ Выжить",
+		title_quick_inf = "☣ Заразить",
+		title_quick_classic = "Классика",
+		party_title = "ОТРЯД",
+		party_invite = "ПРИГЛАСИТЬ",
+		party_leave = "ВЫЙТИ",
+		party_hint_empty = "Играйте с друзьями в сетевых матчах: в командном бою вы в одной команде.",
+		party_hint_leader = "Вы выбираете матч — отряд идёт с вами.",
+		party_hint_member = "Лидер отряда выбирает матч.",
+		shop_flag_title = "МАГАЗИН ФЛАГОВ",
+		shop_flag_sub = "ФЛАГИ КАЖДЫЙ ДЕНЬ",
+		shop_flag_new = "НОВ.",
+		shop_flag_next = "ОБНОВ. ЧЕРЕЗ %s",
+		coach_bio_d = "Проснулись Ульи Орды (☣)! Жмите НАЙТИ вверху, включайте ВАКЦИНУ для щита на 20с и уничтожайте Ульи за +150K золота!",
+		coach_bio_t = "Проснулись Ульи Орды (☣)! Жмите НАЙТИ вверху, включайте ВАКЦИНУ для щита на 20с и уничтожайте Ульи за +150K золота!",
 	},
 }
 

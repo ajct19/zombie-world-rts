@@ -39,6 +39,7 @@ function TopStatus.new(c: any)
 	local Rules = T.core("Rules")
 	self.ctx = c
 	self.tapped = Signal.new()
+	self.hive_tapped = Signal.new()
 	self._phase_end_tick = -1.0
 	--- () -> number: my leaderboard rank (phones show it here instead of a separate pill).
 	self.rank_provider = nil
@@ -116,6 +117,21 @@ function TopStatus.new(c: any)
 	sb:add_child(who)
 	row:add_child(sb)
 	self:_build_mini()
+	local bio_g = Color3.fromRGB(57, 255, 20)
+	local hb = T.button("", "GlassButton", "", 30.0)
+	hb:set_min_size(Vector2.new(250, 30))
+	hb:set_font_size(12)
+	hb:add_theme_color_override("font_color", Color3.fromRGB(190, 255, 165))
+	hb:add_theme_color_override("font_hover_color", Color3.new(1, 1, 1))
+	hb:add_theme_stylebox_override("normal", T.flat(Color3.fromRGB(12, 30, 18), 999, T.c(bio_g, 0.72), 1.5, 14.0, 5.0))
+	hb:add_theme_stylebox_override("hover", T.flat(Color3.fromRGB(18, 48, 26), 999, bio_g, 2.0, 14.0, 5.0))
+	hb:add_theme_stylebox_override("pressed", T.flat(Color3.fromRGB(10, 24, 14), 999, bio_g, 1.5, 14.0, 5.0))
+	hb:set_visible(false)
+	hb.pressed:Connect(function()
+		self.hive_tapped:Fire()
+	end)
+	self._hive_btn = hb
+	self:add_child(hb)
 	return self
 end
 
@@ -237,6 +253,21 @@ function TopStatus.apply_layout(self)
 	p.offset_top = top
 	p.offset_bottom = top
 	p:reset_size()
+	if self._hive_btn ~= nil then
+		local hb = self._hive_btn
+		hb.anchor_left = 0.5
+		hb.anchor_right = 0.5
+		hb.anchor_top = 0.0
+		hb.anchor_bottom = 0.0
+		hb.grow_horizontal = W.GROW_BOTH
+		hb.grow_vertical = W.GROW_END
+		local h_top = p:get_rect().Max.Y + 6.0
+		hb.offset_left = 0.0
+		hb.offset_right = 0.0
+		hb.offset_top = h_top
+		hb.offset_bottom = h_top
+		hb:reset_size()
+	end
 	self:_fit_hit()
 	local _ = T
 end
@@ -279,8 +310,12 @@ function TopStatus._fix_widths(self)
 end
 
 function TopStatus.bottom_edge(self): number
-	local r = self.panel:get_rect()
-	return r.Max.Y
+	local b = self.panel:get_rect().Max.Y
+	if self._hive_btn ~= nil and self._hive_btn.visible then
+		local hr = self._hive_btn:get_rect()
+		b = math.max(b, hr.Max.Y)
+	end
+	return b
 end
 
 --- Call on bind and on every phase change.
@@ -461,6 +496,40 @@ function TopStatus.refresh(self)
 			self._m_grace_l:set_text(T.fmt_time(math.ceil(gl)))
 		end
 	end
+	self:_refresh_hive_btn()
+end
+
+function TopStatus._refresh_hive_btn(self)
+	if self._hive_btn == nil then
+		return
+	end
+	local s = self.ctx.state
+	local Defs = UITheme.core("Defs")
+	local I18n = UICtx.data("I18n")
+	local show = s ~= nil
+		and s.game_mode == "zombie"
+		and s.phase == Defs.PHASE_PLAYING
+		and s.outbreak_spawned == true
+		and type(s.active_hive_count) == "function"
+		and s:active_hive_count() > 0
+	self._hive_btn:set_visible(show)
+	if not show then
+		return
+	end
+	local count = s:active_hive_count()
+	local w = tonumber(s.wave_num) or 0
+	local next_t = tonumber(s.next_wave_tick) or 0
+	local now = self.ctx:render_tick()
+	if w > 0 and next_t > now then
+		local rem = math.max(1, math.ceil((next_t - now) / Defs.TICK_RATE))
+		self._hive_btn:set_text(I18n.t("top_hives_btn", count, w, UITheme.fmt_time(rem)))
+	else
+		self._hive_btn:set_text(I18n.t("top_hives_only", count))
+	end
+	local h_top = self.panel:get_rect().Max.Y + 6.0
+	self._hive_btn.offset_top = h_top
+	self._hive_btn.offset_bottom = h_top
+	self._hive_btn:reset_size()
 end
 
 --- A team game (Core/Teams): the bar is the player's team's land together (it wins at the same share),

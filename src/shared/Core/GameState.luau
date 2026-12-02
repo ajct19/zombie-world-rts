@@ -209,6 +209,9 @@ function GameState.new(world: any?)
 	self.outbreak_spawned = false
 	self.outbreak_tick = 0
 	self.strain_level = 0
+	self.wave_num = 0
+	self.next_wave_tick = 0
+	self.hives = {} :: { [number]: number }
 	--- Team games (Core/Teams): the team names (empty outside one) and the team that won (0: none).
 	self.team_names = {} :: { string }
 	self.winner_team = 0
@@ -509,6 +512,53 @@ function GameState.infected_tiles(self: GameState): number
 		end
 	end
 	return sum
+end
+
+function GameState.active_hives(self: GameState): { { id: number, tile: number } }
+	local out = {}
+	for id, tile in self.hives do
+		local o = self.owners[id]
+		if o ~= nil and o.alive and tile >= 0 then
+			table.insert(out, { id = id, tile = tile })
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.id < b.id
+	end)
+	return out
+end
+
+function GameState.active_hive_count(self: GameState): number
+	local n = 0
+	for id, tile in self.hives do
+		local o = self.owners[id]
+		if o ~= nil and o.alive and tile >= 0 then
+			n += 1
+		end
+	end
+	return n
+end
+
+function GameState.nearest_hive(self: GameState, from_tile: number): (number, number)
+	local hives = self:active_hives()
+	if #hives == 0 then
+		return 0, -1
+	end
+	if from_tile < 0 or self.map == nil then
+		return hives[1].id, hives[1].tile
+	end
+	local best_id, best_tile = hives[1].id, hives[1].tile
+	local best_d = self.map.geo_manhattan(from_tile, best_tile)
+	for i = 2, #hives do
+		local h = hives[i]
+		local d = self.map.geo_manhattan(from_tile, h.tile)
+		if d < best_d then
+			best_d = d
+			best_id = h.id
+			best_tile = h.tile
+		end
+	end
+	return best_id, best_tile
 end
 
 --- Switches the mirror to another map (clears the grids; a snapshot must follow).
@@ -865,6 +915,14 @@ function GameState.load_snapshot(self: GameState, snap: { [string]: any })
 	self.outbreak_spawned = snap.outbreak_spawned == true
 	self.outbreak_tick = tonumber(snap.outbreak_tick) or 0
 	self.strain_level = tonumber(snap.strain_level) or 0
+	self.wave_num = tonumber(snap.wave_num) or 0
+	self.next_wave_tick = tonumber(snap.next_wave_tick) or 0
+	clear(self.hives)
+	for _, row in snap.hives or {} do
+		if type(row) == "table" and tonumber(row[1]) ~= nil and tonumber(row[2]) ~= nil then
+			self.hives[row[1]] = row[2]
+		end
+	end
 	self.team_names = if type(snap.teams) == "table" then snap.teams else {}
 	self.winner_team = tonumber(snap.winner_team) or 0
 	clear(self.owners)
@@ -981,6 +1039,7 @@ function GameState.apply_delta(self: GameState, delta: { [string]: any })
 	self.tick = delta.t or (self.tick + 1)
 	local fire_outbreak = false
 	local fire_strain = 0
+	local fire_wave = 0
 	if delta.outbreak_spawned == true then
 		fire_outbreak = not self.outbreak_spawned
 		self.outbreak_spawned = true
@@ -988,6 +1047,23 @@ function GameState.apply_delta(self: GameState, delta: { [string]: any })
 	if type(delta.strain_level) == "number" and delta.strain_level > self.strain_level then
 		self.strain_level = delta.strain_level
 		fire_strain = self.strain_level
+	end
+	if type(delta.wave_num) == "number" and delta.wave_num > self.wave_num then
+		self.wave_num = delta.wave_num
+		if self.wave_num > 1 then
+			fire_wave = self.wave_num
+		end
+	end
+	if type(delta.next_wave_tick) == "number" then
+		self.next_wave_tick = delta.next_wave_tick
+	end
+	if delta.hives ~= nil then
+		clear(self.hives)
+		for _, row in delta.hives do
+			if type(row) == "table" and tonumber(row[1]) ~= nil and tonumber(row[2]) ~= nil then
+				self.hives[row[1]] = row[2]
+			end
+		end
 	end
 	local tiles = delta.tiles
 	if tiles ~= nil and #tiles > 0 then
@@ -1026,8 +1102,16 @@ function GameState.apply_delta(self: GameState, delta: { [string]: any })
 	if fire_outbreak and self.game_mode == "zombie" then
 		self.bio_event:Fire("outbreak", 0)
 	end
+	if fire_wave > 1 and self.game_mode == "zombie" then
+		self.bio_event:Fire("wave", fire_wave)
+	end
 	if fire_strain > 0 and self.game_mode == "zombie" then
 		self.bio_event:Fire("strain", fire_strain)
+	end
+	if delta.bio_fx ~= nil and self.game_mode == "zombie" then
+		for _, fx in delta.bio_fx do
+			self.bio_event:Fire(fx[1], fx[2], fx[3], fx[4])
+		end
 	end
 	if next(self.shells) ~= nil then
 		local landed = {}

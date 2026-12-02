@@ -409,8 +409,81 @@ function SimArsenal.install(C)
 		self.o_reinforce_tick[id] = self.tick
 		if is_vax then
 			self.o_immune_until[id] = self.tick + Rules.VACCINE_DURATION_TICKS
+			if self._d_bio_fx ~= nil and self.o_spawn_tile[id] >= 0 then
+				table.insert(self._d_bio_fx, { "vaccine", self.o_spawn_tile[id], id, 0 })
+			end
 		end
 		self:ev({ Ev.REINFORCE, id, gain, self.tick + Rules.REINFORCE_COOLDOWN_TICKS, if is_vax then self.o_immune_until[id] else 0 })
+		self._force_stats = true
+		return true
+	end
+
+	--- Zombie Plague (Patient Zero / Infected role): drop spores on any contestable land tile to open a new beachhead.
+	function C:spore_drop(id: number, tile: number): boolean
+		if self.game_mode ~= "zombie" or not self:is_infected(id) then
+			return false
+		end
+		local cd = Rules.SPORE_DROP_COOLDOWN_TICKS
+		local wait = math.max(0, self.o_reinforce_tick[id] + cd - self.tick)
+		if wait > 0 then
+			self:msg(
+				id,
+				Defs.MSG_INFO,
+				string.format("Spore Drop is ready in %d s", math.ceil(wait / Rules.TICK_RATE))
+			)
+			return false
+		end
+		if tile < 0 or tile >= self.N or not self:claimable(tile) then
+			self:msg(id, Defs.MSG_INFO, "Drop spores on land")
+			return false
+		end
+		local owner = self.owner
+		local cur = readi32(owner, tile * 4)
+		if cur == id or (cur ~= 0 and self:is_infected(cur)) then
+			self:msg(id, Defs.MSG_INFO, "Pick enemy or neutral land for Spore Drop")
+			return false
+		end
+		local r = math.max(5.0, (Rules.SPORE_DROP_RADIUS or 10) / self.R.K_LIN)
+		local r2 = r * r
+		local W, H = self.W, self.H
+		local cx = tile % W
+		local cy = (tile - cx) // W
+		local ri = math.ceil(r)
+		local claimed = 0
+		for dy = -ri, ri do
+			local y = cy + dy
+			if y < 0 or y >= H then
+				continue
+			end
+			for dx = -ri, ri do
+				local x = cx + dx
+				if x < 0 or x >= W then
+					continue
+				end
+				if dx * dx + dy * dy <= r2 then
+					local t = y * W + x
+					if self:claimable(t) then
+						local o = readi32(owner, t * 4)
+						if o == 0 or not self:is_infected(o) then
+							self:set_owner(t, id)
+							claimed += 1
+						end
+					end
+				end
+			end
+		end
+		if claimed == 0 then
+			return false
+		end
+		self.o_troops[id] = math.min(
+			self.o_troops[id] + (Rules.SPORE_DROP_TROOPS or 15000),
+			self.o_cap[id] * Rules.ZOMBIE_OVERCAP_MULT
+		)
+		self.o_reinforce_tick[id] = self.tick
+		self:ev({ Ev.REINFORCE, id, Rules.SPORE_DROP_TROOPS or 15000, self.tick + cd, 0 })
+		if self._d_bio_fx ~= nil then
+			table.insert(self._d_bio_fx, { "spore_drop", tile, id, claimed })
+		end
 		self._force_stats = true
 		return true
 	end

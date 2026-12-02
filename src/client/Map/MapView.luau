@@ -247,6 +247,7 @@ function MapView.new(): MapView
 	self._conns = {} :: { any }
 	self._attract = false
 	self._last_local = -1
+	self._last_vax = false
 	self._aim = nil :: any
 	self._selected_unit = -1
 	self._selected_owner = 0
@@ -413,6 +414,9 @@ function MapView.bind_state(self: any, state: any)
 			call(self.layers.fx, "bonus", tile, gold)
 		end
 	end)
+	self:_connect(state.bio_event, function(ev_kind, a1, a2, a3)
+		call(self.layers.fx, "on_bio_event", ev_kind, a1, a2, a3)
+	end)
 	surface:bind(state)
 	if state.map ~= nil and state.map ~= self._map then
 		task.spawn(function()
@@ -423,6 +427,7 @@ function MapView.bind_state(self: any, state: any)
 		call(self.layers[name], "bind", state)
 	end
 	self._last_local = state.local_owner or 0
+	self._last_vax = false
 end
 
 function MapView.unbind(self: any, _rebinding: boolean?)
@@ -829,6 +834,7 @@ local WHITE = Color3.new(1, 1, 1)
 local AIM_COVERED = Color3.new(1.0, 0.16, 0.12)
 local AIM_NUKE = Color3.new(1.0, 0.84, 0.46)
 local AIM_BOAT = Color3.new(0.55, 0.85, 1.0)
+local AIM_SPORE = Color3.fromRGB(57, 255, 20)
 local AIM_INVALID = Color3.new(0.6, 0.6, 0.6)
 
 --- A marker shown or hidden, its Visible written only when that changes (all three were written
@@ -886,6 +892,8 @@ local function markers_step(self: any, now: number)
 			col = if self:aim_sams() > 0 then AIM_COVERED else AIM_NUKE
 		elseif aim.kind == "boat" then
 			col = AIM_BOAT
+		elseif aim.kind == "spore_drop" then
+			col = AIM_SPORE
 		end
 		if not aim.valid then
 			col = AIM_INVALID
@@ -903,9 +911,18 @@ local function markers_step(self: any, now: number)
 end
 
 local function local_owner_step(self: any, st: any)
-	if st.local_owner ~= self._last_local then
-		self._last_local = st.local_owner
+	local me = st.local_owner or 0
+	local vax = me > 0 and type(st.vaccine_active) == "function" and st:vaccine_active(me) == true
+	if me ~= self._last_local then
+		self._last_local = me
+		self._last_vax = vax
 		self.surface:refresh_palette()
+	elseif vax ~= self._last_vax then
+		self._last_vax = vax
+		self.surface:refresh_palette()
+		if me > 0 then
+			self.surface:repaint_owner(me)
+		end
 	end
 end
 

@@ -107,12 +107,14 @@ end
 
 function BuildButton.set_compact(self, on: boolean, touch: boolean)
 	self.show_name = on and touch
-	local ms = if on then Vector2.new(46, 46) else Vector2.new(54, 60)
+	local bio_slot = self.kind == "reinforce" and self.ctx ~= nil and self.ctx.state ~= nil and self.ctx.state.game_mode == "zombie"
+	local w_base = if bio_slot then 74 else 54
+	local ms = if on then Vector2.new(if bio_slot then 64 else 46, 46) else Vector2.new(w_base, 60)
 	if touch and not on then
-		ms = Vector2.new(56, 62)
+		ms = Vector2.new(if bio_slot then 74 else 56, 62)
 	end
 	if self.show_name then
-		ms = Vector2.new(self.slot_w or 60, 64)
+		ms = Vector2.new(self.slot_w or (if bio_slot then 70 else 60), 64)
 	end
 	self:set_min_size(ms)
 	self.icon_px = if on then 20.0 else 24.0
@@ -284,12 +286,18 @@ function BuildButton.hint_spec(self): { [string]: any }
 		spec.hint = I18n.t(if self.ctx.touch then "bb_locked_tap" else "bb_locked_click")
 		spec.hint_color = UITheme.GOLD
 		spec.hint_icon = "lock"
+	elseif self.kind == "reinforce" then
+		spec.hint = I18n.t(
+			if rules:is_zombie_infected()
+				then "spore_ready"
+				elseif rules:is_zombie_survivor() then "vaccine_ready"
+				else "bb_call_reinforce"
+		)
+		spec.hint_color = if rules:is_zombie_infected() then Color3.fromRGB(57, 255, 20) else UITheme.CYAN
+		spec.hint_icon = "target"
 	elseif self._av.ok then
 		spec.hint = I18n.t(
-			if self.kind == "reinforce"
-				then (if rules:is_zombie_survivor() then "vaccine_ready" else "bb_call_reinforce")
-				elseif nuke then "bb_pick_target"
-				else "bb_pick_spot"
+			if nuke then "bb_pick_target" else "bb_pick_spot"
 		)
 		spec.hint_color = UITheme.CYAN
 		spec.hint_icon = "target"
@@ -359,8 +367,12 @@ function BuildButton._redraw(self)
 		bg = UITheme.c(UITheme.RED, 0.07)
 		border = UITheme.c(UITheme.RED, 0.22)
 	elseif self.kind == "reinforce" and rules:is_zombie_survivor() and ok then
-		bg = UITheme.c(UITheme.CYAN, 0.1)
-		border = UITheme.c(UITheme.CYAN, 0.35)
+		bg = UITheme.c(UITheme.CYAN, 0.14)
+		border = UITheme.c(UITheme.CYAN, 0.55)
+	elseif self.kind == "reinforce" and rules:is_zombie_infected() and ok then
+		local bio_g = Color3.fromRGB(57, 255, 20)
+		bg = UITheme.c(bio_g, 0.14)
+		border = UITheme.c(bio_g, 0.65)
 	end
 	if self._hover then
 		bg = if not nuke then UITheme.rgba(1, 1, 1, 0.1) else UITheme.c(UITheme.RED, 0.16)
@@ -410,14 +422,44 @@ function BuildButton._redraw(self)
 	local c = self._av.cost or 0
 	local is_free = c == 0
 	local is_vax = self.kind == "reinforce" and rules:is_zombie_survivor()
+	local is_spore = self.kind == "reinforce" and rules:is_zombie_infected()
 	local ctext = if c > 0 then UITheme.fmt_cost(c) elseif is_free then I18n.t("free") else "-"
 	local ccol: any = UITheme.GOLD
-	if locked then
+	if is_vax then
+		local st = self.ctx.state
+		local me = self.ctx:me()
+		local rem_cd = if st ~= nil and st.reinforce_ready ~= nil and me > 0
+			then math.max(0, math.ceil(((st.reinforce_ready[me] or 0) - st.tick) / 10))
+			else 0
+		if st ~= nil and me > 0 and type(st.vaccine_active) == "function" and st:vaccine_active(me) then
+			local mo = st.owners[me]
+			local rem_sh = math.max(1, math.ceil(((if mo ~= nil then (mo.immune_until or st.tick) else st.tick) - st.tick) / 10))
+			ctext = I18n.t("bar_vax_shield", rem_sh)
+			ccol = UITheme.CYAN
+		elseif not ok and rem_cd > 0 then
+			ctext = I18n.t("bar_cd_short", rem_cd)
+			ccol = UITheme.c(UITheme.CYAN, 0.75)
+		else
+			ctext = I18n.t("bar_vax_btn")
+			ccol = UITheme.CYAN
+		end
+	elseif is_spore then
+		local st = self.ctx.state
+		local me = self.ctx:me()
+		local rem_cd = if st ~= nil and st.reinforce_ready ~= nil and me > 0
+			then math.max(0, math.ceil(((st.reinforce_ready[me] or 0) - st.tick) / 10))
+			else 0
+		if not ok and rem_cd > 0 then
+			ctext = I18n.t("bar_cd_short", rem_cd)
+			ccol = Color3.fromRGB(130, 230, 110)
+		else
+			ctext = I18n.t("bar_spore_btn")
+			ccol = Color3.fromRGB(57, 255, 20)
+		end
+	elseif locked then
 		ccol = UITheme.c(UITheme.TEXT_3, 0.8)
 	elseif not ok then
 		ccol = UITheme.c(UITheme.RED, 0.95)
-	elseif is_free and is_vax then
-		ccol = UITheme.CYAN
 	end
 	-- a locked Arsenal kind: a gold lock where the cost would be
 	local lock = self._lock
@@ -433,6 +475,11 @@ function BuildButton._redraw(self)
 			math.floor((size.Y - (if size.Y < 50 then 4.0 else 6.0)) * sc + 0.5) - lpx
 		)
 	end
+	local bio_slot = self.kind == "reinforce" and (is_vax or is_spore)
+	local min_w = if bio_slot then 74 else 54
+	if self.size.X ~= min_w and not self.ctx.compact then
+		self:set_min_size(Vector2.new(min_w, self.size.Y))
+	end
 	place_text(
 		self,
 		self._cost,
@@ -440,7 +487,7 @@ function BuildButton._redraw(self)
 		size.Y - (if size.Y < 50 then 5.0 else 7.0),
 		size.X,
 		Enum.TextXAlignment.Center,
-		fs,
+		if bio_slot then math.max(9, fs - 1) else fs,
 		700,
 		ctext,
 		ccol

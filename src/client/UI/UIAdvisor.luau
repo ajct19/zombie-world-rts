@@ -760,6 +760,19 @@ local function translate_sim_msg(text: string): string
 	if a then
 		return "Здесь нет места для постройки"
 	end
+	a, b = string.match(text, "^(.+) destroyed (.+)'s Bio%-Hive!$")
+	if a and b then
+		return string.format("%s уничтожил(а) Улей (%s)!", I18n.owner_name(a), I18n.owner_name(b))
+	end
+	a = string.match(text, "^Spore Drop is ready in (%d+) s$")
+	if a then
+		return string.format("Споровый выброс будет готов через %s с", a)
+	end
+	if text == "Drop spores on land" then
+		return "Сбросьте споры на сушу"
+	elseif text == "Pick enemy or neutral land for Spore Drop" then
+		return I18n.t("spore_place_hint")
+	end
 	a = string.match(text, "^(.+) has conquered your nation$") or string.match(text, "^(.+) conquered your nation$")
 	if a then
 		return I18n.owner_name(a) .. " захватил(а) вашу державу"

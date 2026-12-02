@@ -505,6 +505,7 @@ function UIRoot.hud_controls(self): { GuiObject }
 	local out = {}
 	local list = {
 		self.top.panel,
+		self.top._hive_btn,
 		self.board.panel,
 		self.board._pill,
 		self.attacks.panel,
@@ -853,6 +854,35 @@ function UIRoot._build(self)
 	top.tapped:Connect(function()
 		if ctx.compact and self._screen ~= "title" then
 			self:toggle_leaderboard()
+		end
+	end)
+	self._hive_cycle = 0
+	top.hive_tapped:Connect(function()
+		local st = ctx.state
+		if st == nil or type(st.active_hives) ~= "function" then
+			return
+		end
+		local hives = st:active_hives()
+		if #hives == 0 then
+			return
+		end
+		local me = ctx:me()
+		local mo = if me ~= 0 then st:get_owner(me) else nil
+		local pick_tile = -1
+		if self._hive_cycle == 0 and mo ~= nil and (mo.spawn_tile or -1) >= 0 then
+			local nid, ntile = st:nearest_hive(mo.spawn_tile)
+			if nid > 0 and ntile >= 0 then
+				pick_tile = ntile
+			end
+		end
+		if pick_tile < 0 then
+			local idx = (self._hive_cycle % #hives) + 1
+			pick_tile = hives[idx].tile
+		end
+		self._hive_cycle += 1
+		if pick_tile >= 0 then
+			ctx:world_call("focus_tile", { pick_tile, 0.25 })
+			ctx:sfx("click")
 		end
 	end)
 	hud:add_child(top)
@@ -1914,16 +1944,44 @@ function UIRoot._bind_state(self, s: any)
 	c("owner_spawned", function(id, tile)
 		self:_on_owner_spawned(id, tile)
 	end)
-	c("bio_event", function(ev_kind, owner_id)
+	c("bio_event", function(ev_kind, owner_id, old_id, by_id)
 		if not ctx:in_match() then
 			return
 		end
 		local I18n = UICtx.data("I18n")
 		if ev_kind == "outbreak" then
+			self._hive_cycle = 0
 			self.alert:flash_biohazard(I18n.t("alert_biohazard"), I18n.t("alert_biohazard_sub"), "bio", 5.0)
 			self:relayout_alert()
 			self.feed:toast(Defs.MSG_ALERT, I18n.t("alert_biohazard"), "skull")
 			ctx:sfx("betrayal")
+			self.top:refresh()
+			self.board:mark_dirty()
+			if self.coach ~= nil and self.top._hive_btn ~= nil then
+				self.coach:offer("bio", function()
+					if self.top._hive_btn:is_visible_in_tree() then
+						local r = self.top._hive_btn:get_global_rect()
+						return Vector2.new(r.Min.X + r.Width * 0.5, r.Max.Y + 2)
+					end
+					return Vector2.new(-1, -1)
+				end)
+			end
+		elseif ev_kind == "wave" then
+			local w = tonumber(owner_id) or 2
+			self.alert:flash_biohazard(I18n.t("alert_wave", w), I18n.t("alert_wave_sub"), "bio", 4.5)
+			self:relayout_alert()
+			self.feed:toast(Defs.MSG_ALERT, I18n.t("alert_wave", w), "skull")
+			ctx:sfx("nuke_alarm")
+			self.top:refresh()
+			self.board:mark_dirty()
+		elseif ev_kind == "hive_purged" then
+			local killer_id = tonumber(by_id) or 0
+			local h_id = tonumber(old_id) or 0
+			local h_name = if h_id > 0 then ctx:owner_name(h_id) else ""
+			if killer_id > 0 and ctx.state ~= nil and not ctx.state:is_infected(killer_id) then
+				self.alert:flash_biohazard(I18n.t("alert_hive_purged"), I18n.t("alert_hive_purged_sub", h_name), "vaccine", 4.5)
+				self:relayout_alert()
+			end
 			self.top:refresh()
 			self.board:mark_dirty()
 		elseif ev_kind == "mutation" then
