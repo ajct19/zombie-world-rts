@@ -2061,7 +2061,8 @@ function Diag.start(Main: any)
 					local rig = Main.world.rig
 					local lo, hi = rig:min_scale(), rig:max_scale()
 					local z = tonumber(words[4]) or 0.55
-					rig:focus_tile(tile, rig:clamp_scale(lo + (hi - lo) * z), 0.05)
+					local s = if z >= 1.0 then rig:distance_to_scale(z) else rig:clamp_scale(lo + (hi - lo) * z)
+					rig:focus_tile(tile, s, 0.05)
 				end
 				return "focused " .. tostring(oid) .. " tile=" .. tostring(tile)
 			elseif sub == "focus_tile" then
@@ -2069,10 +2070,26 @@ function Diag.start(Main: any)
 				if Main.world and Main.world.rig and tile >= 0 then
 					local rig = Main.world.rig
 					local lo, hi = rig:min_scale(), rig:max_scale()
-					local z = tonumber(words[4]) or 0.25
-					rig:focus_tile(tile, rig:clamp_scale(lo + (hi - lo) * z), 0.05)
+					local z = tonumber(words[4]) or 2.0
+					local s = if z >= 1.0 then rig:distance_to_scale(z) else rig:clamp_scale(lo + (hi - lo) * z)
+					rig:focus_tile(tile, s, 0.05)
 				end
 				return "focused tile=" .. tostring(tile)
+			elseif sub == "zoom" then
+				local rig = Main.world and Main.world.rig
+				if rig == nil then
+					return "no rig"
+				end
+				local d = tonumber(words[3]) or 2.2
+				local tile = tonumber(words[4])
+				local s = rig:distance_to_scale(d)
+				if tile ~= nil and tile >= 0 then
+					rig:focus_tile(tile, s, 0.15)
+				else
+					rig:halt()
+					rig:set_scale_immediate(s)
+				end
+				return ("zoom d=%.2f scale=%.2f"):format(d, rig.scale)
 			elseif sub == "beacon" then
 				local ui = Main.ui
 				if ui ~= nil and ui.top ~= nil and ui.top.hive_tapped ~= nil then
@@ -2084,8 +2101,9 @@ function Diag.start(Main: any)
 					wave_num = (st ~= nil and st.wave_num) or 0,
 					next_wave_tick = (st ~= nil and st.next_wave_tick) or 0,
 					btn_text = (ui ~= nil and ui.top ~= nil and ui.top._hive_btn ~= nil and ui.top._hive_btn.text) or "",
-					cam_x = if rig ~= nil then rig.cx else -1,
-					cam_y = if rig ~= nil then rig.cy else -1,
+					cam_u = if rig ~= nil then rig.cu else -1,
+					cam_v = if rig ~= nil then rig.cv else -1,
+					cam_scale = if rig ~= nil then rig.scale else -1,
 				})
 			elseif sub == "purge_hive" then
 				local sim = session:local_sim()

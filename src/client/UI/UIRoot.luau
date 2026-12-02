@@ -881,7 +881,7 @@ function UIRoot._build(self)
 		end
 		self._hive_cycle += 1
 		if pick_tile >= 0 then
-			ctx:world_call("focus_tile", { pick_tile, 0.25 })
+			ctx:world_call("focus_tile", { pick_tile, 2.0, 0.55 })
 			ctx:sfx("click")
 		end
 	end)
@@ -1957,7 +1957,7 @@ function UIRoot._bind_state(self, s: any)
 			ctx:sfx("betrayal")
 			self.top:refresh()
 			self.board:mark_dirty()
-			if self.coach ~= nil and self.top._hive_btn ~= nil then
+			if self.coach ~= nil and self.top._hive_btn ~= nil and ctx.rules:is_zombie_survivor() then
 				self.coach:offer("bio", function()
 					if self.top._hive_btn:is_visible_in_tree() then
 						local r = self.top._hive_btn:get_global_rect()
