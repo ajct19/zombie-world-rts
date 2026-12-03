@@ -38,6 +38,7 @@ local Rules = require(Airfront:WaitForChild("Core"):WaitForChild("Rules")) :: an
 -- Every sprite here is drawn for Rofront, rows of one atlas (tools/assets/make_map_fx.py; 2026-10-25:
 -- all new art): the explosions, the debris a nuke leaves and the conquest's flag.
 local MapFx = require(Airfront:WaitForChild("Assets"):WaitForChild("MapFx")) :: any
+local HAS_MAP_FX = type(MapFx.id) == "string" and MapFx.id ~= ""
 local FrameClock = require(script.Parent:WaitForChild("FrameClock")) :: any
 
 local FxLayer = {}
@@ -227,11 +228,13 @@ function FxLayer.new(parent: Instance, view: any)
 	self._bonus_gui = {} :: { BonusGui }
 	self._hive_gui = {} :: { any }
 	-- Fetch the atlas now: a cold download outlasts the 2.5 s conquest popup.
-	task.spawn(function()
-		pcall(function()
-			ContentProvider:PreloadAsync({ MapFx.id })
+	if HAS_MAP_FX then
+		task.spawn(function()
+			pcall(function()
+				ContentProvider:PreloadAsync({ MapFx.id })
+			end)
 		end)
-	end)
+	end
 	return self
 end
 
@@ -765,7 +768,7 @@ local function pop_gui(self: any, n: number): PopGui
 		l.Name = name
 		l.BackgroundTransparency = 1
 		l.AnchorPoint = Vector2.new(0.5, 0.5)
-		l.Image = MapFx.id
+		l.Image = if HAS_MAP_FX then MapFx.id else ""
 		l.ImageRectSize = Vector2.new(row.w, row.h)
 		l.ResampleMode = Enum.ResamplerMode.Pixelated
 		l.ZIndex = FxLayer.Z
@@ -850,8 +853,8 @@ local function pops_step(self: any, cam: any, now: number)
 		-- the flag and its cloth: one place, size and fade
 		if not g.vis then
 			g.vis = true
-			flag.Visible = true
-			banner.Visible = true
+			flag.Visible = HAS_MAP_FX
+			banner.Visible = HAS_MAP_FX
 			g.gold.Visible = true
 		end
 		if g.x ~= x or g.y ~= y then
@@ -933,6 +936,10 @@ end
 
 --- Draw a list of bursts (or debris) with its pool; a looping one runs until its `life`, fading.
 local function bursts_step(self: any, cam: any, now: number, list: { Burst }, pool: { BurstGui }, z: number)
+	if not HAS_MAP_FX then
+		table.clear(list)
+		return
+	end
 	local st = self._state
 	local k = tonumber(st and st.map and st.map.k_lin) or Rules.K_LIN
 	local n = 0

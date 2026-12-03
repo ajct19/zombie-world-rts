@@ -92,11 +92,8 @@ function FlagShop.contents(t: number): any
 	return { day = Shop.day(t), sets = Shop.sets(t), daily = Shop.daily(Shop.day(t)) }
 end
 
---- The shop has something to sell here: a flag whose product exists (Studio: always).
+--- The shop has something to sell here: a flag whose product exists.
 function FlagShop.on_sale(): boolean
-	if IS_ROBLOX and game:GetService("RunService"):IsStudio() then
-		return #Shop.flags() > 0
-	end
 	for _, f in Shop.flags() do
 		local p = Products["shop_" .. f.key]
 		if p ~= nil and p.id ~= 0 then

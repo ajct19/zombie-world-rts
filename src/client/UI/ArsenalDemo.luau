@@ -424,7 +424,7 @@ end
 ---   * Without, it is in the scene and reaches M px past its edges (for the shake).
 function ArsenalDemo._map(self, split: number?): boolean
 	local sc = MAPS and MAPS.scenes[self.key]
-	if sc == nil then
+	if sc == nil or MAPS.id == nil or MAPS.id == "" then
 		return false
 	end
 	local p = self.parts
