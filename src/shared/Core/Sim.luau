@@ -123,12 +123,15 @@ function Sim.new(p_map: any, config: { [string]: any }?): any
 	self.strain_level = 0
 	self.wave_num = 0
 	self.next_wave_tick = 0
+	self.cure_pct = 0
+	self._cure_stage = 0
 	self._zombie_next_mutate = 0
 	self._zombie_mutated = 0
 	self._zombie_extra_tick = 0
 	self._d_outbreak = false
 	self._d_strain = 0
 	self._d_wave = 0
+	self._d_cure = false
 	self._d_hives_dirty = false
 	self._d_bio_fx = {} :: { { any } }
 	--- Wall-clock microseconds of the last step() (diagnostics).
@@ -472,6 +475,10 @@ function Sim.step(self: any): { [string]: any }
 		d.next_wave_tick = self.next_wave_tick
 		self._d_wave = 0
 	end
+	if self._d_cure then
+		d.cure_pct = self.cure_pct
+		self._d_cure = false
+	end
 	if self._d_hives_dirty then
 		d.hives = self:_hive_rows()
 		self._d_hives_dirty = false
@@ -589,6 +596,7 @@ function Sim.snapshot(self: any): { [string]: any }
 		strain_level = self.strain_level,
 		wave_num = self.wave_num,
 		next_wave_tick = self.next_wave_tick,
+		cure_pct = self.cure_pct,
 		hives = self:_hive_rows(),
 		teams = if #self.team_names > 0 then self.team_names else nil,
 		winner_team = if self.winner_team ~= 0 then self.winner_team else nil,
@@ -952,6 +960,8 @@ function Sim._spawn_owner(self: any, id: number, t: number, radius: number): { n
 	self.o_spawn_tile[id] = t
 	if self.game_mode == "zombie" and self:is_infected(id) and self.o_hive_tile[id] < 0 then
 		self.o_hive_tile[id] = t
+		self.o_hive_hp[id] = Rules.HIVE_MAX_HP or 2
+		self.o_hive_frozen_until[id] = 0
 		self._d_hives_dirty = true
 	end
 	self:ev({ Ev.SPAWNED, id, t })
@@ -1063,6 +1073,8 @@ function Sim._apply_intent(self: any, id: number, it: { [string]: any })
 		self:reinforce(id)
 	elseif kind == "spore_drop" then
 		self:spore_drop(id, tile)
+	elseif kind == "antidote_drop" then
+		self:antidote_drop(id, tile)
 	end
 end
 
@@ -1574,6 +1586,9 @@ function Sim._start_playing(self: any)
 		self._zombie_mutated = 0
 		self.strain_level = 0
 		self._d_strain = 0
+		self.cure_pct = 0
+		self._cure_stage = 0
+		self._d_cure = false
 		if self.zombie_role == "infected" then
 			self.outbreak_spawned = true
 			self.outbreak_tick = self.tick
@@ -1656,8 +1671,12 @@ function Sim._economy_tick(self: any)
 		-- Per-tick player update: + troopIncreaseRate troops (whole troops: truncated) and
 		-- + goldAdditionRate gold every tick, never during the spawn phase.
 		local gain = troop_growth_applied(tkind, o_troops[id], cap, tdiff)
-		if tkind == Defs.KIND_ZOMBIE and strain > 0 then
-			gain = Defs.trunc(gain * Rules.zombie_growth_mult(strain))
+		if tkind == Defs.KIND_ZOMBIE then
+			if self.o_hive_frozen_until[id] > tick then
+				gain = 0
+			elseif strain > 0 then
+				gain = Defs.trunc(gain * Rules.zombie_growth_mult(strain))
+			end
 		end
 		o_troops[id] += gain
 		if (tick + id) % 10 == 0 then
@@ -1722,6 +1741,8 @@ function Sim._eliminate(self: any, id: number, killer: number)
 	self.o_troops[id] = 0.0
 	if self.o_hive_tile[id] >= 0 then
 		self.o_hive_tile[id] = -1
+		self.o_hive_hp[id] = 0
+		self.o_hive_frozen_until[id] = 0
 		self._d_hives_dirty = true
 	end
 	self:ev({ Ev.OWNER_OUT, id, killer })
@@ -1787,17 +1808,75 @@ end
 
 function Sim._hive_rows(self: any): { { number } }
 	local out = {}
+	local max_hp = Rules.HIVE_MAX_HP or 2
 	for id = 1, self.owner_total do
 		local ht = self.o_hive_tile[id]
 		if self.o_alive[id] == 1 and ht >= 0 then
-			table.insert(out, { id, ht })
+			local hp = self.o_hive_hp[id]
+			if hp == nil or hp <= 0 then
+				hp = max_hp
+			end
+			table.insert(out, { id, ht, hp, self.o_hive_frozen_until[id] or 0 })
 		end
 	end
 	return out
 end
 
+function Sim._add_cure(self: any, delta: number, by: number, tile: number)
+	if self.game_mode ~= "zombie" or self.phase ~= Defs.PHASE_PLAYING or delta <= 0 then
+		return
+	end
+	local prev = self.cure_pct or 0
+	local nxt = math.min(100, prev + delta)
+	if nxt == prev then
+		return
+	end
+	self.cure_pct = nxt
+	self._d_cure = true
+	self._force_stats = true
+	local no_leech = Rules.CURE_NO_LEECH_PCT or 33
+	local no_waves = Rules.CURE_NO_WAVES_PCT or 66
+	if self._cure_stage < 1 and nxt >= no_leech then
+		self._cure_stage = 1
+		table.insert(self._d_bio_fx, { "cure_33", tile, by, nxt })
+	end
+	if self._cure_stage < 2 and nxt >= no_waves then
+		self._cure_stage = 2
+		table.insert(self._d_bio_fx, { "cure_66", tile, by, nxt })
+	end
+	if self._cure_stage < 3 and nxt >= 100 then
+		self._cure_stage = 3
+		table.insert(self._d_bio_fx, { "cure_100", tile, by, 100 })
+		for id = 1, self.owner_total do
+			if self.o_hive_tile[id] >= 0 then
+				self.o_hive_tile[id] = -1
+				self.o_hive_hp[id] = 0
+				self.o_hive_frozen_until[id] = 0
+				self._d_hives_dirty = true
+			end
+		end
+		local winner = 0
+		if by > 0 and by <= self.owner_total and self.o_alive[by] == 1 and not self:is_infected(by) then
+			winner = by
+		else
+			local best_st = -1
+			for id = 1, self.owner_total do
+				if self.o_alive[id] == 1 and not self:is_infected(id) and self.o_kind[id] ~= Defs.KIND_TRIBE then
+					if self.o_tiles[id] > best_st then
+						best_st = self.o_tiles[id]
+						winner = id
+					end
+				end
+			end
+		end
+		self:_game_over(winner, Defs.OVER_PLAGUE_PURGED, 0)
+	end
+end
+
 function Sim._on_hive_destroyed(self: any, old: number, by: number, tile: number)
 	self.o_hive_tile[old] = -1
+	self.o_hive_hp[old] = 0
+	self.o_hive_frozen_until[old] = 0
 	self._d_hives_dirty = true
 	self.o_troops[old] = math.floor(self.o_troops[old] * (Rules.ZOMBIE_HIVE_COLLAPSE_MULT or 0.35))
 	if by > 0 and by <= self.owner_total and self.o_alive[by] == 1 and not self:is_infected(by) then
@@ -1808,6 +1887,9 @@ function Sim._on_hive_destroyed(self: any, old: number, by: number, tile: number
 	end
 	table.insert(self._d_bio_fx, { "hive_purged", tile, old, by })
 	self._force_stats = true
+	if by == 0 or (by > 0 and by <= self.owner_total and not self:is_infected(by)) then
+		self:_add_cure(Rules.CURE_PER_HIVE or 25, by, tile)
+	end
 end
 
 function Sim._spawn_outbreaks(self: any, count: number)
@@ -1886,6 +1968,8 @@ function Sim._spawn_outbreaks(self: any, count: number)
 		self.o_troops[id] = Rules.START_TROOPS_ZOMBIE
 		self:_spawn_owner(id, pick, hive_r)
 		self.o_hive_tile[id] = pick
+		self.o_hive_hp[id] = Rules.HIVE_MAX_HP or 2
+		self.o_hive_frozen_until[id] = 0
 		self._d_hives_dirty = true
 		table.insert(self._d_bio_fx, { "fx_outbreak", pick, id, 0 })
 		self.o_cap[id] = self.R.max_troops(Defs.KIND_ZOMBIE, self.o_tiles[id], 0, self.difficulty)
@@ -1931,6 +2015,8 @@ function Sim.mutate_owner(self: any, id: number): boolean
 	end
 	if ht >= 0 then
 		self.o_hive_tile[id] = ht
+		self.o_hive_hp[id] = Rules.HIVE_MAX_HP or 2
+		self.o_hive_frozen_until[id] = 0
 		self._d_hives_dirty = true
 		table.insert(self._d_bio_fx, { "fx_outbreak", ht, id, 0 })
 	end
@@ -1994,7 +2080,7 @@ function Sim._zombie_tick(self: any)
 		self.wave_num = 1
 		self.next_wave_tick = self.tick + Rules.ZOMBIE_WAVE_INTERVAL_TICKS
 		self._d_wave = 1
-		self:_spawn_outbreaks(if self.solo then 4 else 5)
+		self:_spawn_outbreaks(if self.solo then 3 else 4)
 		self._d_outbreak = true
 		self._force_stats = true
 	elseif self._zombie_extra_tick > 0 and self.tick >= self._zombie_extra_tick then
@@ -2002,14 +2088,15 @@ function Sim._zombie_tick(self: any)
 		self:_spawn_outbreaks(1)
 		self._force_stats = true
 	end
-	if self.outbreak_spawned and self.next_wave_tick > 0 and self.tick >= self.next_wave_tick then
+	local waves_halted = (self.cure_pct or 0) >= (Rules.CURE_NO_WAVES_PCT or 66)
+	if not waves_halted and self.outbreak_spawned and self.next_wave_tick > 0 and self.tick >= self.next_wave_tick then
 		self.wave_num += 1
 		self.next_wave_tick = self.tick + Rules.ZOMBIE_WAVE_INTERVAL_TICKS
 		self._d_wave = self.wave_num
-		local share = Rules.ZOMBIE_WAVE_SURGE_SHARE or 0.25
+		local share = Rules.ZOMBIE_WAVE_SURGE_SHARE or 0.20
 		for id = 1, self.owner_total do
 			local ht = self.o_hive_tile[id]
-			if self.o_alive[id] == 1 and self:is_infected(id) and ht >= 0 then
+			if self.o_alive[id] == 1 and self:is_infected(id) and ht >= 0 and self.o_hive_frozen_until[id] <= self.tick then
 				local lim = math.max(self.o_cap[id], Rules.START_TROOPS_ZOMBIE) * Rules.ZOMBIE_OVERCAP_MULT
 				self.o_troops[id] = math.min(lim, self.o_troops[id] + self.o_cap[id] * share)
 				table.insert(self._d_bio_fx, { "fx_wave", ht, id, self.wave_num })
@@ -2017,12 +2104,12 @@ function Sim._zombie_tick(self: any)
 		end
 		self._force_stats = true
 	end
-	if self.outbreak_spawned and self._zombie_mutated < Rules.ZOMBIE_MUTATE_MAX and self.tick >= self._zombie_next_mutate then
+	if not waves_halted and self.outbreak_spawned and self._zombie_mutated < Rules.ZOMBIE_MUTATE_MAX and self.tick >= self._zombie_next_mutate then
 		self._zombie_mutated += 1
 		self._zombie_next_mutate = self.tick + Rules.ZOMBIE_MUTATE_INTERVAL_TICKS
 		self:_check_mutations()
 	end
-	if self.outbreak_spawned and self.strain_level < #Rules.ZOMBIE_EVO_TICKS then
+	if not waves_halted and self.outbreak_spawned and self.strain_level < #Rules.ZOMBIE_EVO_TICKS then
 		local next_t = self.outbreak_tick + Rules.ZOMBIE_EVO_TICKS[self.strain_level + 1]
 		if self.tick >= next_t then
 			self:evolve_strain()

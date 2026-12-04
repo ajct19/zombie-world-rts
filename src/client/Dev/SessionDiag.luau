@@ -2137,6 +2137,96 @@ function Diag.start(Main: any)
 					post_gold = sim.o_gold[me] or 0,
 					hive_tile_after = sim.o_hive_tile[hid],
 				})
+			elseif sub == "antidote" then
+				local ui = Main.ui
+				local sim = session:local_sim()
+				if st == nil or ui == nil or ui.ctx == nil then
+					return "no ui"
+				end
+				local me = st.local_owner or 0
+				if me <= 0 or st:is_infected(me) then
+					return "not survivor"
+				end
+				local hives = if type(st.active_hives) == "function" then st:active_hives() else {}
+				local target_idx = math.max(1, tonumber(words[3]) or 1)
+				local h = hives[target_idx] or hives[1]
+				local target_id, target_tile = 0, -1
+				if h ~= nil then
+					target_id, target_tile = h.id, h.tile
+				else
+					for oid, oo in st.owners do
+						if oo.alive and st:is_infected(oid) and (oo.tiles or 0) > 0 then
+							local lt = st:label_tile(oid)
+							if lt < 0 then
+								lt = oo.spawn_tile or -1
+							end
+							if lt >= 0 then
+								target_id, target_tile = oid, lt
+								break
+							end
+						end
+					end
+				end
+				if target_tile < 0 then
+					return "no infected target"
+				end
+				if words[4] == "reset" and sim ~= nil then
+					sim.o_reinforce_tick[me] = -100000
+				end
+				local ho = st.owners[target_id]
+				local pre_troops = if ho ~= nil then (ho.troops or 0) else 0
+				local pre_gold = if st.owners[me] ~= nil then (st.owners[me].gold or 0) else 0
+				local pre_cure = st.cure_pct or 0
+				local pre_hs = if type(st.hive_status) == "function" then st:hive_status(target_id) else nil
+				ui.ctx:send({ type = "antidote_drop", tile = target_tile })
+				return HttpService:JSONEncode({
+					hive_id = target_id,
+					hive_tile = target_tile,
+					pre_troops = pre_troops,
+					pre_gold = pre_gold,
+					pre_cure = pre_cure,
+					pre_hp = if pre_hs ~= nil then pre_hs.hp else -1,
+				})
+			elseif sub == "aim_antidote" then
+				local ui = Main.ui
+				if st == nil or ui == nil or ui.interact == nil then
+					return "no ui"
+				end
+				local hives = if type(st.active_hives) == "function" then st:active_hives() else {}
+				local h = hives[1]
+				if h == nil then
+					return "no active hive"
+				end
+				ui.interact:select_action("reinforce")
+				ui.interact:on_hover(h.tile)
+				return HttpService:JSONEncode({
+					aim_kind = ui.interact.aim_kind,
+					tile = h.tile,
+					tip_title = if ui.tooltip ~= nil and ui.tooltip._title ~= nil then ui.tooltip._title.text else "",
+				})
+			elseif sub == "target_bio" then
+				local ui = Main.ui
+				if st == nil or ui == nil or ui.target_card == nil then
+					return "no ui"
+				end
+				local hives = if type(st.active_hives) == "function" then st:active_hives() else {}
+				local h = hives[1]
+				if h == nil then
+					return "no active hive"
+				end
+				ui.target_card:show_target(h.tile, "attack", { type = "attack", ok = true, target = h.id, troops = 25000 })
+				return HttpService:JSONEncode({
+					open = ui.target_card.is_open,
+					bio_hint = if ui.target_card._bio_hint ~= nil then ui.target_card._bio_hint.text else "",
+				})
+			elseif sub == "reset_cd" then
+				local sim = session:local_sim()
+				local me = if st ~= nil then (st.local_owner or 0) else 0
+				if sim == nil or me <= 0 then
+					return "no sim"
+				end
+				sim.o_reinforce_tick[me] = -100000
+				return "cd_reset"
 			elseif sub == "spore" then
 				local ui = Main.ui
 				if st == nil or ui == nil or ui.ctx == nil then
@@ -2351,6 +2441,8 @@ function Diag.start(Main: any)
 					) or false,
 					strain = (st ~= nil and st.strain_level) or 0,
 					wave_num = (st ~= nil and st.wave_num) or 0,
+					cure_pct = (st ~= nil and st.cure_pct) or 0,
+					bunker_cost = (ui ~= nil and ui.ctx ~= nil and ui.ctx.rules ~= nil and ui.ctx.rules:cost("defense")) or -1,
 					active_hives = if st ~= nil and type(st.active_hive_count) == "function" then st:active_hive_count() else 0,
 					hive_btn_text = (ui ~= nil and ui.top ~= nil and ui.top._hive_btn ~= nil and ui.top._hive_btn.text) or "",
 					reinforce_btn_text = (

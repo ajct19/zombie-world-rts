@@ -128,35 +128,47 @@ local function build(K_LIN: number): any
 	local KIND_HUMAN = Defs.KIND_HUMAN
 	local KIND_ZOMBIE = Defs.KIND_ZOMBIE
 
-	Rules.START_TROOPS_ZOMBIE = 22000
+	Rules.START_TROOPS_ZOMBIE = 14000
 	Rules.PATIENT_ZERO_START_TROOPS = 38000
-	Rules.ZOMBIE_TROOP_MULT = 1.4
-	Rules.ZOMBIE_GROWTH_MULT = 1.85
+	Rules.ZOMBIE_TROOP_MULT = 1.25
+	Rules.ZOMBIE_GROWTH_MULT = 1.35
 	Rules.ZOMBIE_GOLD_PER_TICK = 40.0
-	Rules.ZOMBIE_LEECH_SHARE = 0.35
+	Rules.ZOMBIE_LEECH_SHARE = 0.22
 	Rules.ZOMBIE_OVERCAP_MULT = 1.25
 	Rules.ZOMBIE_BUNKER_MAG = 8.0
 	Rules.ZOMBIE_BUNKER_COST = 4.0
-	Rules.ZOMBIE_TRIBE_KILL_MULT = 2.2
-	Rules.ZOMBIE_TRIBE_SURGE = 9000
-	Rules.ZOMBIE_NATION_SURGE = 15000
+	Rules.ZOMBIE_BUNKER_GOLD = 25000
+	Rules.ZOMBIE_BUNKER_CAP = 125000
+	Rules.ZOMBIE_TRIBE_KILL_MULT = 2.0
+	Rules.ZOMBIE_TRIBE_SURGE = 6000
+	Rules.ZOMBIE_NATION_SURGE = 12000
 	Rules.ZOMBIE_FALLOUT_MULT = 10.0
 	Rules.ZOMBIE_NUKE_KILL_MULT = 2.0
 	Rules.VACCINE_DURATION_TICKS = 200
 	Rules.VACCINE_DEFENSE_MULT = 0.5
-	Rules.ZOMBIE_OUTBREAK_DELAY_TICKS = 120
-	Rules.ZOMBIE_WAVE_INTERVAL_TICKS = 450
-	Rules.ZOMBIE_WAVE_SURGE_SHARE = 0.25
+	Rules.ZOMBIE_OUTBREAK_DELAY_TICKS = 200
+	Rules.ZOMBIE_WAVE_INTERVAL_TICKS = 600
+	Rules.ZOMBIE_WAVE_SURGE_SHARE = 0.20
 	Rules.ZOMBIE_HIVE_PURGE_GOLD = 150000
 	Rules.ZOMBIE_HIVE_COLLAPSE_MULT = 0.35
 	Rules.SPORE_DROP_COOLDOWN_TICKS = 350
 	Rules.SPORE_DROP_RADIUS = 10
 	Rules.SPORE_DROP_TROOPS = 15000
-	Rules.ZOMBIE_MUTATE_FIRST_TICKS = 350
-	Rules.ZOMBIE_MUTATE_INTERVAL_TICKS = 300
-	Rules.ZOMBIE_MUTATE_MAX = 5
+	Rules.ANTIDOTE_DROP_COOLDOWN_TICKS = 300
+	Rules.ANTIDOTE_DROP_RADIUS = 12
+	Rules.ANTIDOTE_HIVE_HIT_RADIUS = 18
+	Rules.ANTIDOTE_TROOP_DAMAGE_SHARE = 0.40
+	Rules.ANTIDOTE_FREEZE_TICKS = 250
+	Rules.HIVE_MAX_HP = 2
+	Rules.CURE_PER_HIVE = 25
+	Rules.CURE_PER_ANTIDOTE_HIT = 5
+	Rules.CURE_NO_LEECH_PCT = 33
+	Rules.CURE_NO_WAVES_PCT = 66
+	Rules.ZOMBIE_MUTATE_FIRST_TICKS = 750
+	Rules.ZOMBIE_MUTATE_INTERVAL_TICKS = 600
+	Rules.ZOMBIE_MUTATE_MAX = 3
 	Rules.ZOMBIE_WIN_SHARE = 0.80
-	Rules.ZOMBIE_EVO_TICKS = { 500, 1050, 1650 }
+	Rules.ZOMBIE_EVO_TICKS = { 900, 1800, 3000 }
 
 	function Rules.zombie_growth_mult(strain: number): number
 		if strain >= 3 then
@@ -312,11 +324,14 @@ local function build(K_LIN: number): any
 	--- Gold cost of the next structure (or level) of `kind_name`. `owned_count` is the owner's
 	--- cost count (see cost_count_kinds / cost_of). Upgrading costs the same as building.
 	--- For "warship": min(warships owned, warships ever built). Returns -1 for unknown kinds.
-	function Rules.build_cost(kind_name: string, owned_count: number): number
+	function Rules.build_cost(kind_name: string, owned_count: number, game_mode: string?): number
 		local n = math.max(owned_count, 0)
 		if kind_name == "city" or kind_name == "port" or kind_name == "factory" then
 			return math.min(1000000, 125000 * 2 ^ math.min(n, 4))
 		elseif kind_name == "defense" then
+			if game_mode == "zombie" then
+				return math.min(Rules.ZOMBIE_BUNKER_CAP, Rules.ZOMBIE_BUNKER_GOLD * (n + 1))
+			end
 			return math.min(250000, 50000 * (n + 1))
 		elseif kind_name == "sam" then
 			return math.min(3000000, 1500000 * (n + 1))
@@ -346,11 +361,11 @@ local function build(K_LIN: number): any
 		return {}
 	end
 
-	function Rules.build_cost_kind(kind: number, owned_count: number): number
+	function Rules.build_cost_kind(kind: number, owned_count: number, game_mode: string?): number
 		if kind < 0 or kind >= Defs.STRUCT_KIND_COUNT then
 			return -1
 		end
-		return Rules.build_cost(Defs.STRUCT_NAMES[kind], owned_count)
+		return Rules.build_cost(Defs.STRUCT_NAMES[kind], owned_count, game_mode)
 	end
 
 	function Rules.is_upgradable(kind: number): boolean
@@ -516,7 +531,7 @@ local function build(K_LIN: number): any
 		if Defs.nuke_kind_from_name(kind_name) >= 0 then
 			return Rules.nuke_cost(kind_name, state.mirvs_launched)
 		end
-		return Rules.build_cost(kind_name, Rules.cost_count_of(state, id, kind_name))
+		return Rules.build_cost(kind_name, Rules.cost_count_of(state, id, kind_name), state.game_mode)
 	end
 
 	--- Build preview on client data, using exactly the Sim's algorithm (place_site). Returns

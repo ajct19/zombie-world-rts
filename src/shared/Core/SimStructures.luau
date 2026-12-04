@@ -567,7 +567,7 @@ function SimStructures.install(C)
 			self:msg(id, Defs.MSG_INFO, string.format("Unlock %s in the Arsenal first", struct_title(kind)))
 			return false
 		end
-		local cost = Rules.build_cost_kind(kind, self:cost_count(id, kind))
+		local cost = Rules.build_cost_kind(kind, self:cost_count(id, kind), self.game_mode)
 		if self.o_gold[id] < cost then
 			self:msg(id, Defs.MSG_INFO, string.format("Not enough gold for %s", a_an(struct_title(kind))))
 			return false

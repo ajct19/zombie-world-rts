@@ -113,8 +113,8 @@ function UIInteract.select_action(self: any, kind: string)
 		self:_float(tostring(av.reason), "info", T().RED, self:_anchor_pos(b))
 		return
 	end
-	if kind == "reinforce" and not ctx.rules:is_zombie_infected() then
-		-- the Arsenal's Reinforcements / Survivor Vaccine: immediate activation
+	if kind == "reinforce" and not ctx.rules:is_zombie_infected() and not ctx.rules:is_zombie_survivor() then
+		-- the Arsenal's Reinforcements (classic mode): immediate activation
 		self:cancel_aim(false)
 		ctx:send({ type = "reinforce" })
 		ctx:sfx("confirm")
@@ -631,6 +631,12 @@ function UIInteract._place(self: any, tile: number, pos: Vector2)
 		self:cancel_aim(false)
 		return
 	end
+	if kind == "reinforce" and ctx.rules:is_zombie_survivor() then
+		ctx:send({ type = "antidote_drop", tile = tile })
+		self:_float(I18n.t("antidote_dropped"), "attack", T().CYAN, pos)
+		self:cancel_aim(false)
+		return
+	end
 	if UIRules.is_nuke(kind) then
 		local now = UICtx.msec()
 		local confirmed = self._confirm_tile >= 0
@@ -696,19 +702,33 @@ end
 function UIInteract._show_aim(self: any, t: number, pl: { [string]: any }, locked: boolean?)
 	local ctx = self.ctx
 	local is_spore = self.aim_kind == "reinforce" and ctx.rules:is_zombie_infected()
+	local is_antidote = self.aim_kind == "reinforce" and ctx.rules:is_zombie_survivor()
 	local nuke = UIRules.is_nuke(self.aim_kind)
 	local ok = locked or (pl.ok == true)
 	local at = if ok then (tonumber(pl.tile) or t) else t
+	local klin = (ctx.state and ctx.state.map and ctx.state.map.k_lin) or 1.0
 	local radius = if nuke
 		then UIRules.nuke_radius(self.aim_kind)
-		elseif is_spore then math.max(5.0, (UITheme.core("Rules").SPORE_DROP_RADIUS or 10) / ((ctx.state and ctx.state.map and ctx.state.map.k_lin) or 1.0))
+		elseif is_spore then math.max(5.0, (T().core("Rules").SPORE_DROP_RADIUS or 10) / klin)
+		elseif is_antidote then math.max(5.0, (T().core("Rules").ANTIDOTE_DROP_RADIUS or 12) / klin)
 		else 0
 	if self.aim_kind == "mirv" then
 		-- The MIRV rains over the whole target nation: highlight it instead of a huge circle.
 		radius = 0
 		ctx:world_call("set_selected_owner", { if ok then ctx.state:tile_owner(at) else 0 })
 	end
-	ctx:set_aim(if is_spore then "spore_drop" elseif nuke then "nuke" else "build", at, radius, ok, self.aim_kind, tonumber(pl.level) or 1)
+	ctx:set_aim(
+		if is_spore
+			then "spore_drop"
+			elseif is_antidote then "antidote_drop"
+			elseif nuke then "nuke"
+			else "build",
+		at,
+		radius,
+		ok,
+		self.aim_kind,
+		tonumber(pl.level) or 1
+	)
 end
 
 --- Touch: put the ghost where a tap at `tile` really builds / aims, with ✓ / ✕ beside it.
@@ -748,6 +768,9 @@ function UIInteract._ghost_caption(self: any, kind: string, pl: { [string]: any 
 	if kind == "reinforce" and ctx.rules:is_zombie_infected() then
 		return I18n.t("spore_title") .. " · " .. I18n.t("free")
 	end
+	if kind == "reinforce" and ctx.rules:is_zombie_survivor() then
+		return I18n.t("vaccine_title") .. " · " .. I18n.t("free")
+	end
 	if UIRules.is_nuke(kind) then
 		local n_sam = tonumber(ctx:world_call("aim_sams")) or 0
 		if n_sam > 0 and kind ~= "mirv" then
@@ -784,6 +807,9 @@ function UIInteract.confirm_ghost(self: any)
 	if kind == "reinforce" and ctx.rules:is_zombie_infected() then
 		ctx:send({ type = "spore_drop", tile = self._ghost_tile })
 		self:_float(I18n.t("spore_dropped"), "attack", Color3.fromRGB(57, 255, 20), at)
+	elseif kind == "reinforce" and ctx.rules:is_zombie_survivor() then
+		ctx:send({ type = "antidote_drop", tile = self._ghost_tile })
+		self:_float(I18n.t("antidote_dropped"), "attack", T().CYAN, at)
 	elseif UIRules.is_nuke(kind) then
 		ctx:send({ type = "nuke", kind = kind, tile = self._ghost_tile })
 		self:_float(UIRules.TITLES[kind] .. " launched", kind, T().RED, at)
@@ -912,7 +938,7 @@ function UIInteract.pick(self: any, tile: number, pos: Vector2): number
 		return tile
 	end
 	local map = s.map
-	if self.aim_kind ~= "" and (UIRules.is_nuke(self.aim_kind) or self.aim_kind == "warship") then
+	if self.aim_kind ~= "" and (UIRules.is_nuke(self.aim_kind) or self.aim_kind == "warship" or self.aim_kind == "reinforce") then
 		return tile
 	end
 	-- The pointer position must belong to this tap (else fall back to the tile's centre).
@@ -1276,6 +1302,19 @@ function UIInteract.hover_spec(self: any, tile: number, pinned: boolean?): { [st
 				{ I18n.t("ui_traitor"), I18n.t("ui_left_s", math.ceil((o.traitor_until - s.tick) / Defs.TICK_RATE)), Th.RED }
 			)
 		end
+		if s.game_mode == "zombie" and s:is_infected(own) and not s:is_infected(ctx:me()) then
+			local hs = if type(s.hive_status) == "function" then s:hive_status(own) else nil
+			if hs ~= nil then
+				local max_hp = T().core("Rules").HIVE_MAX_HP or 2
+				if (hs.frozen_until or 0) > s.tick then
+					local rem = math.max(1, math.ceil((hs.frozen_until - s.tick) / Defs.TICK_RATE))
+					table.insert(rows, { I18n.t("tt_hive_hp"), I18n.t("tt_hive_frozen_fmt", hs.hp or 1, max_hp, rem), Th.CYAN })
+				else
+					table.insert(rows, { I18n.t("tt_hive_hp"), string.format("%d / %d", hs.hp or max_hp, max_hp), Color3.fromRGB(165, 255, 110) })
+				end
+			end
+			table.insert(rows, { I18n.t("tt_weakness"), I18n.t("tt_weakness_bio"), Th.CYAN })
+		end
 		-- game admins only: whether this "player" is a real person
 		local bots = if ctx.session ~= nil then ctx.session.admin_bots else nil
 		if bots ~= nil and o.kind == Defs.KIND_HUMAN and own ~= ctx:me() then
@@ -1372,21 +1411,34 @@ function UIInteract._aim_spec(self: any, tile: number): { [string]: any }
 	local ctx = self.ctx
 	local Th = T()
 	local k = self.aim_kind
+	local is_antidote = k == "reinforce" and ctx.rules:is_zombie_survivor()
+	local is_spore = k == "reinforce" and ctx.rules:is_zombie_infected()
 	local nuke = UIRules.is_nuke(k)
 	local title = ctx.rules:title_of(k)
 	local spec = {
-		title = I18n.t(if nuke then "ui_title_launch" else "ui_title_build", title),
-		title_color = if nuke then Th.RED else Th.TEXT,
+		title = if is_antidote or is_spore then title else I18n.t(if nuke then "ui_title_launch" else "ui_title_build", title),
+		title_color = if is_antidote
+			then Th.CYAN
+			elseif is_spore then Color3.fromRGB(57, 255, 20)
+			elseif nuke then Th.RED
+			else Th.TEXT,
 	} :: { [string]: any }
 	local av = ctx.rules:availability(k)
 	local pl = ctx.rules:placement(k, tile)
 	-- Your own structure under the cursor: the click upgrades it (same wording as the touch caption).
-	local upgrade = pl.ok and pl.upgrade == true and not nuke
+	local upgrade = pl.ok and pl.upgrade == true and not nuke and not is_antidote and not is_spore
 	if upgrade then
 		spec.title = I18n.t("ui_title_upgrade", title, tonumber(pl.level) or 2)
 	end
-	local rows = { { I18n.t("tt_cost"), I18n.t("tt_gold_fmt", Th.fmt_cost(av.cost)), Th.GOLD } }
-	if nuke then
+	local rows = {
+		{ I18n.t("tt_cost"), if av.cost > 0 then I18n.t("tt_gold_fmt", Th.fmt_cost(av.cost)) else I18n.t("free"), Th.GOLD },
+	}
+	if is_antidote then
+		table.insert(rows, { I18n.t("tt_effect"), I18n.t("tt_antidote_fx"), Th.CYAN })
+		if tile >= 0 and ctx.state ~= nil and ctx.state:tile_owner(tile) ~= 0 then
+			table.insert(rows, { I18n.t("ui_target_lbl"), ctx:owner_name(ctx.state:tile_owner(tile)), Th.TEXT })
+		end
+	elseif nuke then
 		table.insert(rows, { I18n.t("tt_blast"), UIRules.blast_text(k), Th.TEXT })
 		if tile >= 0 and ctx.state:tile_owner(tile) ~= 0 then
 			table.insert(rows, { I18n.t("ui_target_lbl"), ctx:owner_name(ctx.state:tile_owner(tile)), Th.TEXT })
@@ -1407,6 +1459,14 @@ function UIInteract._aim_spec(self: any, tile: number): { [string]: any }
 		spec.hint = tostring(pl.reason)
 		spec.hint_color = Th.RED
 		spec.hint_icon = "info"
+	elseif is_antidote then
+		spec.hint = I18n.t("antidote_aim_hint", verb)
+		spec.hint_color = Th.CYAN
+		spec.hint_icon = "target"
+	elseif is_spore then
+		spec.hint = I18n.t("spore_aim_hint", verb)
+		spec.hint_color = Color3.fromRGB(57, 255, 20)
+		spec.hint_icon = "target"
 	elseif self._confirm_tile >= 0 and self:_locks_target(k) and not nuke then
 		spec.hint = I18n.t(if upgrade then "ui_tap_upgrade" else "ui_tap_build")
 		spec.hint_color = Th.GREEN

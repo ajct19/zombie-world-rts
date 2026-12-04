@@ -91,9 +91,11 @@ function SpawnOverlay.new(c: any)
 	panel:set_mouse_filter(W.MOUSE_IGNORE)
 	self.panel = panel
 	self:add_child(panel)
+	local root_v = UITheme.vbox(6)
+	panel:add_child(root_v)
 	local row = UITheme.hbox(14)
 	self._row = row
-	panel:add_child(row)
+	root_v:add_child(row)
 	local v = UITheme.vbox(1)
 	v.size_flags_vertical = W.SHRINK_CENTER
 	self._title = UITheme.label("CHOOSE YOUR STARTING LOCATION", SpawnOverlay.TITLE_PX, 800, UITheme.TEXT, 1.5)
@@ -120,6 +122,24 @@ function SpawnOverlay.new(c: any)
 	self._ring = make_ring()
 	self._ring.size_flags_vertical = W.SHRINK_CENTER
 	row:add_child(self._ring)
+	-- Zombie Plague compact 3-line visual cheat-sheet
+	local tips_box = W.Panel.new()
+	tips_box:set_mouse_filter(W.MOUSE_IGNORE)
+	tips_box:add_theme_stylebox_override(
+		"panel",
+		UITheme.flat(UITheme.rgba(0.03, 0.10, 0.08, 0.72), UITheme.R_MD, UITheme.c(Color3.fromRGB(56, 189, 248), 0.38), 1, 14.0, 7.0)
+	)
+	local tips_v = UITheme.vbox(2)
+	self._tip1 = UITheme.label("", 11, 600, Color3.fromRGB(165, 255, 130))
+	self._tip2 = UITheme.label("", 11, 600, Color3.fromRGB(125, 230, 255))
+	self._tip3 = UITheme.label("", 11, 600, Color3.fromRGB(255, 222, 115))
+	tips_v:add_child(self._tip1)
+	tips_v:add_child(self._tip2)
+	tips_v:add_child(self._tip3)
+	tips_box:add_child(tips_v)
+	tips_box:set_visible(false)
+	self._bio_tips = tips_box
+	root_v:add_child(tips_box)
 	self:set_process(true)
 	return self
 end
@@ -136,11 +156,21 @@ function SpawnOverlay.apply_layout(self)
 		panel:set_padding(12.0, 4.0, 8.0, 4.0)
 		self._ring:set_min_size(Vector2.new(36, 36))
 		self._row:set_separation(10)
+		if self._tip1 ~= nil then
+			self._tip1:set_font_size(10)
+			self._tip2:set_font_size(10)
+			self._tip3:set_font_size(10)
+		end
 	else
 		self._title:set_font_size(SpawnOverlay.TITLE_PX)
 		panel:set_padding(16.0, 8.0, 12.0, 8.0)
 		self._ring:set_min_size(Vector2.new(SpawnOverlay.RING_PX, SpawnOverlay.RING_PX))
 		self._row:set_separation(14)
+		if self._tip1 ~= nil then
+			self._tip1:set_font_size(11)
+			self._tip2:set_font_size(11)
+			self._tip3:set_font_size(11)
+		end
 	end
 	panel.anchor_left = 0.5
 	panel.anchor_right = 0.5
@@ -232,6 +262,15 @@ function SpawnOverlay.refresh(self)
 	else
 		self._title:set_text(I18n.t("spawn_ready"))
 		self._sub:set_text(sub_mode)
+	end
+	if self._bio_tips ~= nil then
+		self._bio_tips:set_visible(is_zombie)
+		if is_zombie then
+			local pfx = if is_inf then "spawn_tip_inf_" else "spawn_tip_surv_"
+			self._tip1:set_text(I18n.t(pfx .. "1"))
+			self._tip2:set_text(I18n.t(pfx .. "2"))
+			self._tip3:set_text(I18n.t(pfx .. "3"))
+		end
 	end
 	self:_refresh_players()
 	self.panel:reset_size()

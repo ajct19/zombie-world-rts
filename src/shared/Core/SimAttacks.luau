@@ -764,6 +764,7 @@ function SimAttacks.install(C: any)
 		local at_inf = self:is_infected(at)
 		local tg_inf = not neutral and self:is_infected(tg)
 		local tg_vax = not neutral and self:vaccine_active(tg)
+		local leech_on = at_inf and not tg_vax and (self.cure_pct or 0) < (Rules.CURE_NO_LEECH_PCT or 33)
 		local R = self.R
 		local K_AREA = R.K_AREA
 		-- attackLogic inputs that only change between ticks. borderSize (+ random 0..4) is fixed
@@ -905,7 +906,7 @@ function SimAttacks.install(C: any)
 					end
 					dbg_flow[tg * 5 + 2] += dl
 					o_troops[tg] -= dl
-					if at_inf and not tg_vax and dl > 0.0 then
+					if leech_on and dl > 0.0 then
 						local leech_cap = o_cap[at] * Rules.ZOMBIE_OVERCAP_MULT
 						if a.troops < leech_cap then
 							a.troops = math.min(leech_cap, a.troops + dl * Rules.zombie_leech(self.strain_level or 0))
@@ -937,7 +938,7 @@ function SimAttacks.install(C: any)
 					end
 					dbg_flow[tg * 5 + 2] += dl2
 					o_troops[tg] -= dl2
-					if at_inf and not tg_vax and dl2 > 0.0 then
+					if leech_on and dl2 > 0.0 then
 						local leech_cap = o_cap[at] * Rules.ZOMBIE_OVERCAP_MULT
 						if a.troops < leech_cap then
 							a.troops = math.min(leech_cap, a.troops + dl2 * Rules.zombie_leech(self.strain_level or 0))

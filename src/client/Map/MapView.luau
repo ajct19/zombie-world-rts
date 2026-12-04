@@ -835,6 +835,7 @@ local AIM_COVERED = Color3.new(1.0, 0.16, 0.12)
 local AIM_NUKE = Color3.new(1.0, 0.84, 0.46)
 local AIM_BOAT = Color3.new(0.55, 0.85, 1.0)
 local AIM_SPORE = Color3.fromRGB(57, 255, 20)
+local AIM_ANTIDOTE = Color3.fromRGB(40, 235, 255)
 local AIM_INVALID = Color3.new(0.6, 0.6, 0.6)
 
 --- A marker shown or hidden, its Visible written only when that changes (all three were written
@@ -894,6 +895,8 @@ local function markers_step(self: any, now: number)
 			col = AIM_BOAT
 		elseif aim.kind == "spore_drop" then
 			col = AIM_SPORE
+		elseif aim.kind == "antidote_drop" then
+			col = AIM_ANTIDOTE
 		end
 		if not aim.valid then
 			col = AIM_INVALID

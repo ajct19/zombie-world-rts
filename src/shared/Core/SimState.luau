@@ -391,6 +391,8 @@ function SimState.install(C: any)
 		self.o_killer = filled(MAXO, 0)
 		self.o_immune_until = filled(MAXO, 0)
 		self.o_hive_tile = filled(MAXO, -1)
+		self.o_hive_hp = filled(MAXO, 0)
+		self.o_hive_frozen_until = filled(MAXO, 0)
 		self.o_peak_tiles = filled(MAXO, 0)
 		--- Owners whose conquest (Ev.CONQUEST, Sim._conquest_gold) was already announced.
 		self._conquest_sent = {} :: { [number]: boolean }

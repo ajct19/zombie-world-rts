@@ -487,6 +487,145 @@ function SimArsenal.install(C)
 		self._force_stats = true
 		return true
 	end
+
+	--- Zombie Plague (Survivor role): drop an Antidote Strike anywhere on land.
+	--- Always grants the caster +20% troop surge + 20s bio-shield.
+	--- When hitting infected tiles / a Bio-Hive: purges infected tiles in radius, deals -40% troops,
+	--- suppresses/freezes the Hive for 25s, and deals 1 HP to the Hive (2 hits destroy it -> collapse + 150K + 25% Cure).
+	function C:antidote_drop(id: number, tile: number): boolean
+		if self.game_mode ~= "zombie" or self:is_infected(id) then
+			return false
+		end
+		local cd = Rules.ANTIDOTE_DROP_COOLDOWN_TICKS or Rules.REINFORCE_COOLDOWN_TICKS
+		local wait = math.max(0, self.o_reinforce_tick[id] + cd - self.tick)
+		if wait > 0 then
+			self:msg(
+				id,
+				Defs.MSG_INFO,
+				string.format("Antidote Strike is ready in %d s", math.ceil(wait / Rules.TICK_RATE))
+			)
+			return false
+		end
+		if tile < 0 or tile >= self.N or not self:claimable(tile) then
+			self:msg(id, Defs.MSG_INFO, "Drop Antidote on land")
+			return false
+		end
+		local troops = Rules.reinforce_troops(self.o_troops[id], self.o_cap[id])
+		local gain = math.max(troops, 0)
+		if gain > 0 then
+			self.o_troops[id] += gain
+		end
+		self.o_reinforce_tick[id] = self.tick
+		self.o_immune_until[id] = self.tick + Rules.VACCINE_DURATION_TICKS
+		if self._d_bio_fx ~= nil and self.o_spawn_tile[id] >= 0 then
+			table.insert(self._d_bio_fx, { "vaccine", self.o_spawn_tile[id], id, 0 })
+		end
+		self:ev({ Ev.REINFORCE, id, gain, self.tick + cd, self.o_immune_until[id] })
+
+		local owner = self.owner
+		local r = math.max(5.0, (Rules.ANTIDOTE_DROP_RADIUS or 12) / self.R.K_LIN)
+		local r2 = r * r
+		local hr = math.max(r, (Rules.ANTIDOTE_HIVE_HIT_RADIUS or 18) / self.R.K_LIN)
+		local hr2 = hr * hr
+		local W, H = self.W, self.H
+		local cx = tile % W
+		local cy = (tile - cx) // W
+		local ri = math.ceil(r)
+		local hit_inf: { [number]: boolean } = {}
+		local purged = 0
+		for dy = -ri, ri do
+			local y = cy + dy
+			if y < 0 or y >= H then
+				continue
+			end
+			for dx = -ri, ri do
+				local x = cx + dx
+				if x < 0 or x >= W then
+					continue
+				end
+				if dx * dx + dy * dy <= r2 then
+					local t = y * W + x
+					if self:claimable(t) then
+						local o = readi32(owner, t * 4)
+						if o > 0 and self:is_infected(o) then
+							hit_inf[o] = true
+							if self.o_hive_tile[o] ~= t then
+								local nw = if SimState.touches(self, t, id) then id else 0
+								self:set_owner(t, nw)
+								purged += 1
+							end
+						end
+					end
+				end
+			end
+		end
+		-- Also catch any Bio-Hive whose core sits within the generous Hive hit radius of the click.
+		for zid = 1, self.owner_total do
+			if self.o_alive[zid] == 1 and self:is_infected(zid) then
+				local ht = self.o_hive_tile[zid]
+				if ht >= 0 then
+					local hx = ht % W
+					local hy = (ht - hx) // W
+					local dx = hx - cx
+					local dy = hy - cy
+					if dx * dx + dy * dy <= hr2 then
+						hit_inf[zid] = true
+					end
+				end
+			end
+		end
+		local hit_order = {}
+		for zid in hit_inf do
+			table.insert(hit_order, zid)
+		end
+		table.sort(hit_order)
+		local dmg_keep = 1.0 - (Rules.ANTIDOTE_TROOP_DAMAGE_SHARE or 0.40)
+		local freeze_ticks = Rules.ANTIDOTE_FREEZE_TICKS or 250
+		local max_hp = Rules.HIVE_MAX_HP or 2
+		for _, zid in hit_order do
+			if self.phase ~= Defs.PHASE_PLAYING then
+				break
+			end
+			if self.o_alive[zid] == 0 then
+				continue
+			end
+			self.o_troops[zid] = math.floor(self.o_troops[zid] * dmg_keep)
+			local ht = self.o_hive_tile[zid]
+			if ht >= 0 then
+				local cur_hp = self.o_hive_hp[zid]
+				if cur_hp == nil or cur_hp <= 0 then
+					cur_hp = max_hp
+				end
+				local next_hp = math.max(0, cur_hp - 1)
+				self.o_hive_hp[zid] = next_hp
+				self.o_hive_frozen_until[zid] = self.tick + freeze_ticks
+				self._d_hives_dirty = true
+				if next_hp <= 0 then
+					self:_on_hive_destroyed(zid, id, ht)
+					if self.phase == Defs.PHASE_PLAYING and readi32(owner, ht * 4) == zid then
+						local nw = if SimState.touches(self, ht, id) then id else 0
+						self:set_owner(ht, nw)
+						purged += 1
+					end
+				else
+					if self._d_bio_fx ~= nil then
+						table.insert(self._d_bio_fx, { "antidote_hit", ht, zid, next_hp })
+					end
+					self:_add_cure(Rules.CURE_PER_ANTIDOTE_HIT or 5, id, ht)
+				end
+			else
+				self.o_hive_frozen_until[zid] = self.tick + freeze_ticks
+				if purged > 0 then
+					self:_add_cure(Rules.CURE_PER_ANTIDOTE_HIT or 5, id, tile)
+				end
+			end
+		end
+		if self._d_bio_fx ~= nil then
+			table.insert(self._d_bio_fx, { "antidote_drop", tile, id, purged })
+		end
+		self._force_stats = true
+		return true
+	end
 end
 
 return SimArsenal

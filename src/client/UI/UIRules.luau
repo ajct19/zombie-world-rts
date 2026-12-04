@@ -780,9 +780,10 @@ function UIRules.bulk_cost(self: any, kind: string, amount: number): number
 		return R.nuke_cost(kind, if self.ctx.state then self.ctx.state.mirvs_launched else 0) * amount
 	end
 	local count = if self.ctx.state then R.cost_count_of(self.ctx.state, self.ctx:me(), kind) else 0
+	local gmode = if self.ctx.state then self.ctx.state.game_mode else nil
 	local total = 0
 	for i = 0, amount - 1 do
-		total += R.build_cost(kind, count + i)
+		total += R.build_cost(kind, count + i, gmode)
 	end
 	return total
 end
@@ -941,6 +942,17 @@ function UIRules.placement(self: any, kind: string, tile: number): { [string]: a
 		local owner = s:tile_owner(tile)
 		if owner > 0 and (owner == ctx:me() or (type(s.is_infected) == "function" and s:is_infected(owner))) then
 			out.reason = I18n().t("spore_place_hint")
+			return out
+		end
+		out.ok = true
+		return out
+	end
+	if kind == "reinforce" and self:is_zombie_survivor() then
+		local ctx = self.ctx
+		local s = ctx.state
+		local out = { ok = false, tile = tile, reason = "", warn = "", upgrade = false, sid = 0, level = 1 } :: { [string]: any }
+		if s == nil or tile < 0 or not s.map:is_contestable(tile) then
+			out.reason = I18n().t("antidote_place_hint")
 			return out
 		end
 		out.ok = true

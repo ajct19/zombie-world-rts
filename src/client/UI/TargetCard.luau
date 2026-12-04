@@ -98,6 +98,11 @@ function TargetCard.new(c: any)
 	self._odds = UITheme.label("", 12, 600, UITheme.TEXT_3)
 	self._odds_warn = false
 	v:add_child(self._odds)
+	self._bio_hint = UITheme.label("", 12, 600, UITheme.CYAN)
+	self._bio_hint:set_autowrap(true)
+	self._bio_hint:set_min_size(Vector2.new(230, 0))
+	self._bio_hint:set_visible(false)
+	v:add_child(self._bio_hint)
 	self._warn = UITheme.label("", 13, 600, Color3.new(1.0, 0.82, 0.8))
 	self._warn:set_autowrap(true)
 	self._warn:set_min_size(Vector2.new(240, 0))
@@ -275,6 +280,27 @@ function TargetCard.show_target(self, t: number, k: string, act: any)
 	self._btns2:set_visible(false)
 	self._donate:set_visible(false)
 	self._go:set_visible(true)
+	if self._bio_hint ~= nil then
+		local show_bio = self.owner_id ~= 0
+			and self.kind ~= "ally"
+			and s.game_mode == "zombie"
+			and type(s.is_infected) == "function"
+			and s:is_infected(self.owner_id)
+			and not s:is_infected(ctx:me())
+		self._bio_hint:set_visible(show_bio)
+		if show_bio then
+			local hs = if type(s.hive_status) == "function" then s:hive_status(self.owner_id) else nil
+			local max_hp = Rules().HIVE_MAX_HP or 2
+			if hs ~= nil and (hs.frozen_until or 0) > s.tick then
+				local rem = math.max(1, math.ceil((hs.frozen_until - s.tick) / Defs.TICK_RATE))
+				self._bio_hint:set_text(I18n.t("tc_bio_frozen", hs.hp or 1, max_hp, rem))
+			elseif hs ~= nil then
+				self._bio_hint:set_text(I18n.t("tc_bio_hive_weak", hs.hp or max_hp, max_hp))
+			else
+				self._bio_hint:set_text(I18n.t("tc_bio_weak"))
+			end
+		end
+	end
 	if self.kind == "ally" then
 		self._odds:set_visible(false)
 		-- (a teammate: no alliance to break)

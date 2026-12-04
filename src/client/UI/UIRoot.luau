@@ -863,27 +863,41 @@ function UIRoot._build(self)
 			return
 		end
 		local hives = st:active_hives()
-		if #hives == 0 then
-			return
-		end
-		local me = ctx:me()
-		local mo = if me ~= 0 then st:get_owner(me) else nil
 		local pick_tile = -1
-		if self._hive_cycle == 0 and mo ~= nil and (mo.spawn_tile or -1) >= 0 then
-			local nid, ntile = st:nearest_hive(mo.spawn_tile)
-			if nid > 0 and ntile >= 0 then
-				pick_tile = ntile
+		if #hives > 0 then
+			local me = ctx:me()
+			local mo = if me ~= 0 then st:get_owner(me) else nil
+			if self._hive_cycle == 0 and mo ~= nil and (mo.spawn_tile or -1) >= 0 then
+				local nid, ntile = st:nearest_hive(mo.spawn_tile)
+				if nid > 0 and ntile >= 0 then
+					pick_tile = ntile
+				end
+			end
+			if pick_tile < 0 then
+				local idx = (self._hive_cycle % #hives) + 1
+				pick_tile = hives[idx].tile
+			end
+		else
+			local best_id, best_tiles = 0, -1
+			for oid, oo in st.owners do
+				if oo.alive and st:is_infected(oid) and (oo.tiles or 0) > best_tiles then
+					best_tiles = oo.tiles or 0
+					best_id = oid
+				end
+			end
+			if best_id > 0 then
+				pick_tile = st:label_tile(best_id)
+				if pick_tile < 0 and st.owners[best_id] ~= nil then
+					pick_tile = st.owners[best_id].spawn_tile or -1
+				end
 			end
 		end
 		if pick_tile < 0 then
-			local idx = (self._hive_cycle % #hives) + 1
-			pick_tile = hives[idx].tile
+			return
 		end
 		self._hive_cycle += 1
-		if pick_tile >= 0 then
-			ctx:world_call("focus_tile", { pick_tile, 2.0, 0.55 })
-			ctx:sfx("click")
-		end
+		ctx:world_call("focus_tile", { pick_tile, 2.0, 0.55 })
+		ctx:sfx("click")
 	end)
 	hud:add_child(top)
 	local board = Leaderboard.new(ctx)
@@ -1984,6 +1998,38 @@ function UIRoot._bind_state(self, s: any)
 			end
 			self.top:refresh()
 			self.board:mark_dirty()
+		elseif ev_kind == "antidote_hit" then
+			local h_id = tonumber(old_id) or 0
+			local hp_left = tonumber(by_id) or 1
+			local h_name = if h_id > 0 then ctx:owner_name(h_id) else ""
+			self.alert:flash_biohazard(
+				I18n.t("alert_antidote_hit"),
+				I18n.t("alert_antidote_hit_sub", h_name, hp_left),
+				"vaccine",
+				4.2
+			)
+			self:relayout_alert()
+			ctx:sfx("confirm")
+			self.top:refresh()
+			self.board:mark_dirty()
+		elseif ev_kind == "cure_33" then
+			self.alert:flash_biohazard(I18n.t("alert_cure_33"), I18n.t("alert_cure_33_sub"), "vaccine", 5.0)
+			self:relayout_alert()
+			self.feed:toast(Defs.MSG_GOOD, I18n.t("alert_cure_33"), "defense")
+			ctx:sfx("confirm")
+			self.top:refresh()
+		elseif ev_kind == "cure_66" then
+			self.alert:flash_biohazard(I18n.t("alert_cure_66"), I18n.t("alert_cure_66_sub"), "vaccine", 5.0)
+			self:relayout_alert()
+			self.feed:toast(Defs.MSG_GOOD, I18n.t("alert_cure_66"), "defense")
+			ctx:sfx("confirm")
+			self.top:refresh()
+		elseif ev_kind == "cure_100" then
+			self.alert:flash_biohazard(I18n.t("alert_cure_100"), I18n.t("alert_cure_100_sub"), "vaccine", 5.5)
+			self:relayout_alert()
+			self.feed:toast(Defs.MSG_GOOD, I18n.t("alert_cure_100"), "defense")
+			ctx:sfx("confirm")
+			self.top:refresh()
 		elseif ev_kind == "mutation" then
 			local nm = if ctx.state ~= nil then ctx.state:owner_name(owner_id) else ""
 			self.alert:flash_biohazard(I18n.t("alert_mutated"), I18n.t("alert_mutated_sub", nm), "bio", 4.2)

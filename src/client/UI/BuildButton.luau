@@ -151,8 +151,21 @@ function BuildButton.refresh(self)
 	-- (the reason alone is not drawn, only told by the hint card: "Need 12.3K more gold" changed with
 	-- every gold tick and redrew each slot the player could not afford, ~40 writes each, 2026-10-27)
 	local old = self._av
+	local bio_btn = self.kind == "reinforce" and (rules:is_zombie_survivor() or rules:is_zombie_infected())
+	local bio_sec = -1
+	if bio_btn then
+		local st = self.ctx.state
+		local me = self.ctx:me()
+		if st ~= nil and me > 0 then
+			local mo = st.owners[me]
+			local sh = if mo ~= nil then math.max(0, math.ceil(((mo.immune_until or 0) - st.tick) / 10)) else 0
+			local cd = if st.reinforce_ready ~= nil then math.max(0, math.ceil(((st.reinforce_ready[me] or 0) - st.tick) / 10)) else 0
+			bio_sec = sh * 1000 + cd
+		end
+	end
 	if
-		own == self._owned
+		not bio_btn
+		and own == self._owned
 		and av.ok == old.ok
 		and av.locked == old.locked
 		and av.cost == old.cost
@@ -162,7 +175,7 @@ function BuildButton.refresh(self)
 		old.reason = tostring(av.reason or "")
 		return
 	end
-	if not av_equal(av, self._av) or own ~= self._owned then
+	if not av_equal(av, self._av) or own ~= self._owned or (bio_btn and bio_sec ~= self._bio_sec) then
 		self._av = {
 			ok = av.ok == true,
 			locked = av.locked == true,
@@ -171,6 +184,7 @@ function BuildButton.refresh(self)
 			arsenal = av.arsenal,
 		}
 		self._owned = own
+		self._bio_sec = bio_sec
 		self:_redraw()
 	end
 end
@@ -262,6 +276,9 @@ function BuildButton.hint_spec(self): { [string]: any }
 			then UITheme.core("Rules").reinforce_troops(o.troops or 0, o.max_troops or 0)
 			else 0
 		table.insert(rows, { I18n.t("tt_brings"), I18n.t("tt_troops_fmt", UITheme.fmt_troops(troops)), UITheme.TEXT })
+		if rules:is_zombie_survivor() then
+			table.insert(rows, { I18n.t("tt_effect"), I18n.t("tt_antidote_fx"), UITheme.CYAN })
+		end
 	elseif not nuke then
 		table.insert(rows, { I18n.t("tt_owned"), tostring(self._owned), UITheme.TEXT })
 	else
@@ -476,7 +493,7 @@ function BuildButton._redraw(self)
 		)
 	end
 	local bio_slot = self.kind == "reinforce" and (is_vax or is_spore)
-	local min_w = if bio_slot then 74 else 54
+	local min_w = if bio_slot then 78 else 54
 	if self.size.X ~= min_w and not self.ctx.compact then
 		self:set_min_size(Vector2.new(min_w, self.size.Y))
 	end

@@ -35,6 +35,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Airfront = RS:WaitForChild("Airfront")
 local Defs = require(Airfront:WaitForChild("Core"):WaitForChild("Defs")) :: any
 local Rules = require(Airfront:WaitForChild("Core"):WaitForChild("Rules")) :: any
+local I18n = require(Airfront:WaitForChild("Data"):WaitForChild("I18n")) :: any
 -- Every sprite here is drawn for Rofront, rows of one atlas (tools/assets/make_map_fx.py; 2026-10-25:
 -- all new art): the explosions, the debris a nuke leaves and the conquest's flag.
 local MapFx = require(Airfront:WaitForChild("Assets"):WaitForChild("MapFx")) :: any
@@ -392,6 +393,15 @@ function FxLayer.on_bio_event(self: any, ev_kind: string, a1: any, _a2: any, _a3
 		add(self, tile, 4, 72, 1.4, COL_BIO_GREEN, true)
 	elseif ev_kind == "vaccine" then
 		add(self, tile, 10, 125, 1.6, COL_BIO_VAX, true)
+	elseif ev_kind == "antidote_drop" then
+		add(self, tile, 5, 82, 1.4, COL_BIO_VAX, true)
+		add(self, tile, 3, 46, 0.9, Color3.fromRGB(165, 250, 255), false)
+	elseif ev_kind == "antidote_hit" then
+		add(self, tile, 8, 125, 1.6, COL_BIO_VAX, true)
+		add(self, tile, 4, 68, 1.1, Color3.new(1, 1, 1), false)
+	elseif ev_kind == "cure_33" or ev_kind == "cure_66" or ev_kind == "cure_100" then
+		add(self, tile, 10, 165, 2.0, COL_BIO_VAX, true)
+		add(self, tile, 6, 110, 1.5, COL_BIO_GOLD, false)
 	end
 end
 
@@ -463,23 +473,93 @@ local function hives_step(self: any, cam: any, now: number)
 				lbl.ZIndex = FxLayer.Z + 6
 				lbl.Parent = core
 				core.Parent = holder
+				local badge = Instance.new("TextLabel")
+				badge.Name = "HpBadge"
+				badge.AnchorPoint = Vector2.new(0.5, 0)
+				badge.BackgroundColor3 = Color3.fromRGB(10, 22, 16)
+				badge.BackgroundTransparency = 0.14
+				badge.BorderSizePixel = 0
+				badge.FontFace = FxLayer.GOLD_FONT
+				badge.Text = ""
+				badge.TextSize = 11
+				badge.TextColor3 = Color3.fromRGB(200, 255, 190)
+				badge.AutomaticSize = Enum.AutomaticSize.X
+				badge.Size = UDim2.fromOffset(0, 16)
+				badge.ZIndex = FxLayer.Z + 7
+				local bc = Instance.new("UICorner")
+				bc.CornerRadius = UDim.new(0, 5)
+				bc.Parent = badge
+				local bp = Instance.new("UIPadding")
+				bp.PaddingLeft = UDim.new(0, 4)
+				bp.PaddingRight = UDim.new(0, 4)
+				bp.Parent = badge
+				local bs = Instance.new("UIStroke")
+				bs.Color = COL_BIO_GREEN
+				bs.Thickness = 1.2
+				bs.Parent = badge
+				badge.Parent = holder
 				holder.Parent = self.root
-				g = { holder = holder, pulse = pulse, pulse_stroke = ps, core = core, vis = true }
+				g = {
+					holder = holder,
+					pulse = pulse,
+					pulse_stroke = ps,
+					core = core,
+					core_stroke = cs,
+					icon = lbl,
+					badge = badge,
+					badge_stroke = bs,
+					vis = true,
+				}
 				pool[n] = g
 			end
 			if not g.vis then
 				g.vis = true
 				g.holder.Visible = true
 			end
+			local info = if type(st.hive_status) == "function" then st:hive_status(id) else nil
+			local max_hp = Rules.HIVE_MAX_HP or 2
+			local hp = if info ~= nil then (info.hp or max_hp) else max_hp
+			local frozen_until = if info ~= nil then (info.frozen_until or 0) else 0
+			local frozen = frozen_until > (st.tick or 0)
 			local base = math.clamp(cam.scale * 22, 26, 40)
-			local s01 = 0.5 + 0.5 * math.sin(now * 4.2 + id * 1.3)
-			local pd = base * (1.18 + 0.48 * s01)
+			local spd = if frozen then 1.8 else 4.2
+			local s01 = 0.5 + 0.5 * math.sin(now * spd + id * 1.3)
+			local pd = base * (1.18 + (if frozen then 0.28 else 0.48) * s01)
+			local ring_col = if frozen then COL_BIO_VAX elseif hp < max_hp then Color3.fromRGB(255, 195, 65) else COL_BIO_GREEN
 			g.holder.Position = UDim2.fromOffset(x, y)
 			g.holder.Size = UDim2.fromOffset(pd + 6, pd + 6)
 			g.core.Size = UDim2.fromOffset(base, base)
+			g.core.BackgroundColor3 = if frozen then Color3.fromRGB(8, 28, 38) else Color3.fromRGB(12, 26, 16)
+			g.core_stroke.Color = ring_col
 			g.pulse.Size = UDim2.fromOffset(pd, pd)
+			g.pulse.BackgroundColor3 = ring_col
+			g.pulse_stroke.Color = ring_col
 			g.pulse_stroke.Transparency = 0.15 + 0.72 * s01
 			g.pulse.BackgroundTransparency = 0.82 + 0.16 * s01
+			g.icon.Text = if frozen then "❄" else "☣"
+			g.icon.TextColor3 = if frozen then Color3.fromRGB(180, 248, 255) else Color3.fromRGB(165, 255, 110)
+			local show_badge = frozen or hp < max_hp or cam.scale >= 0.65
+			g.badge.Visible = show_badge
+			if show_badge then
+				g.badge.Position = UDim2.new(0.5, 0, 0.5, base * 0.5 + 2)
+				if frozen then
+					local rem_s = math.max(1, math.ceil((frozen_until - (st.tick or 0)) / Defs.TICK_RATE))
+					g.badge.Text = string.format("❄ %d/%d · %s", hp, max_hp, I18n.t("bar_cd_short", rem_s))
+					g.badge.TextColor3 = Color3.fromRGB(185, 248, 255)
+					g.badge.BackgroundColor3 = Color3.fromRGB(8, 28, 38)
+					g.badge_stroke.Color = COL_BIO_VAX
+				elseif hp < max_hp then
+					g.badge.Text = string.format("%d/%d", hp, max_hp)
+					g.badge.TextColor3 = Color3.fromRGB(255, 220, 120)
+					g.badge.BackgroundColor3 = Color3.fromRGB(36, 22, 8)
+					g.badge_stroke.Color = Color3.fromRGB(255, 195, 65)
+				else
+					g.badge.Text = string.format("%d/%d", hp, max_hp)
+					g.badge.TextColor3 = Color3.fromRGB(180, 255, 145)
+					g.badge.BackgroundColor3 = Color3.fromRGB(10, 24, 14)
+					g.badge_stroke.Color = COL_BIO_GREEN
+				end
+			end
 		end
 	end
 	for j = n + 1, #self._hive_gui do

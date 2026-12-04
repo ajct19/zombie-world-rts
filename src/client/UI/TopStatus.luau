@@ -119,7 +119,7 @@ function TopStatus.new(c: any)
 	self:_build_mini()
 	local bio_g = Color3.fromRGB(57, 255, 20)
 	local hb = T.button("", "GlassButton", "", 30.0)
-	hb:set_min_size(Vector2.new(250, 30))
+	hb:set_min_size(Vector2.new(310, 30))
 	hb:set_font_size(12)
 	hb:add_theme_color_override("font_color", Color3.fromRGB(190, 255, 165))
 	hb:add_theme_color_override("font_hover_color", Color3.new(1, 1, 1))
@@ -506,25 +506,32 @@ function TopStatus._refresh_hive_btn(self)
 	local s = self.ctx.state
 	local Defs = UITheme.core("Defs")
 	local I18n = UICtx.data("I18n")
+	local count = if s ~= nil and type(s.active_hive_count) == "function" then s:active_hive_count() else 0
+	local inf_tiles = if s ~= nil and type(s.infected_tiles) == "function" then s:infected_tiles() else 0
 	local show = s ~= nil
 		and s.game_mode == "zombie"
 		and s.phase == Defs.PHASE_PLAYING
 		and s.outbreak_spawned == true
-		and type(s.active_hive_count) == "function"
-		and s:active_hive_count() > 0
+		and (count > 0 or inf_tiles > 0)
 	self._hive_btn:set_visible(show)
 	if not show then
 		return
 	end
-	local count = s:active_hive_count()
+	local cure = math.floor(tonumber(s.cure_pct) or 0)
 	local w = tonumber(s.wave_num) or 0
 	local next_t = tonumber(s.next_wave_tick) or 0
 	local now = self.ctx:render_tick()
-	if w > 0 and next_t > now then
+	local Rules = UITheme.core("Rules")
+	local waves_halted = cure >= (Rules.CURE_NO_WAVES_PCT or 66)
+	if count == 0 then
+		self._hive_btn:set_text(I18n.t("top_hives_remnants", cure))
+	elseif waves_halted then
+		self._hive_btn:set_text(I18n.t("top_hives_cure_only", count, cure))
+	elseif w > 0 and next_t > now then
 		local rem = math.max(1, math.ceil((next_t - now) / Defs.TICK_RATE))
-		self._hive_btn:set_text(I18n.t("top_hives_btn", count, w, UITheme.fmt_time(rem)))
+		self._hive_btn:set_text(I18n.t("top_hives_btn", count, cure, w, UITheme.fmt_time(rem)))
 	else
-		self._hive_btn:set_text(I18n.t("top_hives_only", count))
+		self._hive_btn:set_text(I18n.t("top_hives_only", count, cure))
 	end
 	local h_top = self.panel:get_rect().Max.Y + 6.0
 	self._hive_btn.offset_top = h_top
@@ -608,7 +615,10 @@ function TopStatus._refresh_grace(self)
 			self._grace:set_text(I18n.t("top_vaccine_on", rem))
 			return
 		elseif not s.outbreak_spawned and (s.playing_since or -1) >= 0 then
-			local out_s = math.max(0, math.ceil(((s.playing_since or 0) + (Rules.ZOMBIE_OUTBREAK_DELAY_TICKS or 120) - now) / tr))
+			local target_t = if (s.outbreak_tick or 0) > 0
+				then s.outbreak_tick
+				else ((s.playing_since or 0) + (Rules.ZOMBIE_OUTBREAK_DELAY_TICKS or 200))
+			local out_s = math.max(0, math.ceil((target_t - now) / tr))
 			local col = Color3.fromRGB(57, 255, 20)
 			self._grace_row:set_visible(true)
 			self._phase:set_visible(false)

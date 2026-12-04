@@ -211,7 +211,9 @@ function GameState.new(world: any?)
 	self.strain_level = 0
 	self.wave_num = 0
 	self.next_wave_tick = 0
+	self.cure_pct = 0
 	self.hives = {} :: { [number]: number }
+	self.hive_info = {} :: { [number]: { tile: number, hp: number, frozen_until: number } }
 	--- Team games (Core/Teams): the team names (empty outside one) and the team that won (0: none).
 	self.team_names = {} :: { string }
 	self.winner_team = 0
@@ -537,6 +539,10 @@ function GameState.active_hive_count(self: GameState): number
 		end
 	end
 	return n
+end
+
+function GameState.hive_status(self: GameState, id: number): { tile: number, hp: number, frozen_until: number }?
+	return self.hive_info[id]
 end
 
 function GameState.nearest_hive(self: GameState, from_tile: number): (number, number)
@@ -917,10 +923,17 @@ function GameState.load_snapshot(self: GameState, snap: { [string]: any })
 	self.strain_level = tonumber(snap.strain_level) or 0
 	self.wave_num = tonumber(snap.wave_num) or 0
 	self.next_wave_tick = tonumber(snap.next_wave_tick) or 0
+	self.cure_pct = tonumber(snap.cure_pct) or 0
 	clear(self.hives)
+	clear(self.hive_info)
 	for _, row in snap.hives or {} do
 		if type(row) == "table" and tonumber(row[1]) ~= nil and tonumber(row[2]) ~= nil then
 			self.hives[row[1]] = row[2]
+			self.hive_info[row[1]] = {
+				tile = row[2],
+				hp = tonumber(row[3]) or (Rules.HIVE_MAX_HP or 2),
+				frozen_until = tonumber(row[4]) or 0,
+			}
 		end
 	end
 	self.team_names = if type(snap.teams) == "table" then snap.teams else {}
@@ -1057,11 +1070,20 @@ function GameState.apply_delta(self: GameState, delta: { [string]: any })
 	if type(delta.next_wave_tick) == "number" then
 		self.next_wave_tick = delta.next_wave_tick
 	end
+	if type(delta.cure_pct) == "number" then
+		self.cure_pct = delta.cure_pct
+	end
 	if delta.hives ~= nil then
 		clear(self.hives)
+		clear(self.hive_info)
 		for _, row in delta.hives do
 			if type(row) == "table" and tonumber(row[1]) ~= nil and tonumber(row[2]) ~= nil then
 				self.hives[row[1]] = row[2]
+				self.hive_info[row[1]] = {
+					tile = row[2],
+					hp = tonumber(row[3]) or (Rules.HIVE_MAX_HP or 2),
+					frozen_until = tonumber(row[4]) or 0,
+				}
 			end
 		end
 	end
