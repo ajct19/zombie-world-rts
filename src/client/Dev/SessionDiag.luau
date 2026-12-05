@@ -2378,6 +2378,159 @@ function Diag.start(Main: any)
 					local v = tonumber(words[4]) or 98.5
 					sim:_set_cure_progress(v, me, if st.owners[me] then st.owners[me].spawn_tile else -1)
 					return "cure_set " .. tostring(sim.cure_pct)
+				elseif act == "test_var2" then
+					if sim == nil or me <= 0 then
+						return "no sim"
+					end
+					local hives = st:active_hives()
+					local h = hives[1]
+					if h == nil then
+						return "no hive"
+					end
+					local zid = h.id
+					local ht = h.tile
+					local W, H = st.map.W, st.map.H
+					local hx, hy = ht % W, ht // W
+					-- Find an outer zombie border tile of `zid` that is NOT inside the immune core
+					local z_tile, adj_tile = -1, -1
+					local b = sim.bhead[zid]
+					while b ~= -1 do
+						if not sim:zombie_tile_immune_to_troops(zid, b) then
+							local bx, by = b % W, b // W
+							local dirs = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+							for _, d in dirs do
+								local nx, ny = bx + d[1], by + d[2]
+								if nx >= 2 and nx < W - 2 and ny >= 2 and ny < H - 2 then
+									local nt = ny * W + nx
+									if sim:claimable(nt) and buffer.readi32(sim.owner, nt * 4) ~= zid then
+										z_tile = b
+										adj_tile = nt
+										break
+									end
+								end
+							end
+						end
+						if z_tile >= 0 then
+							break
+						end
+						b = buffer.readi32(sim.bnext, b * 4)
+					end
+					if z_tile < 0 or adj_tile < 0 then
+						return "no outer z border"
+					end
+					-- Claim a small staging beachhead right next to `z_tile`
+					local ax, ay = adj_tile % W, adj_tile // W
+					for dy = -4, 4 do
+						for dx = -4, 4 do
+							local tt = (ay + dy) * W + (ax + dx)
+							if tt >= 0 and tt < st.map.N and sim:claimable(tt) and buffer.readi32(sim.owner, tt * 4) ~= zid then
+								sim:set_owner(tt, me)
+							end
+						end
+					end
+					if Main.world and Main.world.rig then
+						Main.world.rig:focus_tile(ht, Main.world.rig:distance_to_scale(1.65), 0.02)
+					end
+					sim.o_immune_until[me] = 0
+					sim.o_hive_frozen_until[zid] = 0
+					sim._infect_warn_tick[me] = -1000
+					-- Ensure zid cap allows seeing the full +50K gain clearly
+					sim.o_cap[zid] = math.max(sim.o_cap[zid], 150000)
+					local pre_z = sim.o_troops[zid]
+					sim.o_troops[me] = 100000
+					local ok_atk = sim:intent_attack_troops(me, z_tile, 100000)
+					local a = sim:attack_between(me, zid)
+					return HttpService:JSONEncode({
+						hive_id = zid,
+						hive_tile = ht,
+						z_tile = z_tile,
+						ok_atk = ok_atk,
+						pre_me = 100000,
+						post_me = sim.o_troops[me],
+						pre_z = pre_z,
+						post_z = sim.o_troops[zid],
+						z_gain = sim.o_troops[zid] - pre_z,
+						atk_troops = if a ~= nil then a.troops else -1,
+					})
+				elseif act == "test_core_immune" then
+					if sim == nil or me <= 0 then
+						return "no sim"
+					end
+					local hives = st:active_hives()
+					local h = hives[1]
+					if h == nil then
+						return "no hive"
+					end
+					local zid = h.id
+					local ht = h.tile
+					-- Give Bio-Shield + 2,000,000 troops and surround zid to push all outer tiles right up to Spore Core!
+					sim.o_immune_until[me] = sim.tick + 1200
+					sim.o_troops[me] = 2000000
+					local z_tile = -1
+					local b = sim.bhead[zid]
+					while b ~= -1 do
+						if not sim:zombie_tile_immune_to_troops(zid, b) then
+							z_tile = b
+							break
+						end
+						b = buffer.readi32(sim.bnext, b * 4)
+					end
+					local ok = if z_tile >= 0 then sim:intent_attack_troops(me, z_tile, 2000000) else false
+					return HttpService:JSONEncode({
+						hive_id = zid,
+						started = ok,
+						pre_z_tiles = sim.o_tiles[zid],
+						pre_hp = sim.o_hive_hp[zid],
+						hive_tile = ht,
+					})
+				elseif act == "test_core_click" then
+					if sim == nil or me <= 0 then
+						return "no sim"
+					end
+					local hives = st:active_hives()
+					local h = hives[1]
+					if h == nil then
+						return "no hive"
+					end
+					local zid = h.id
+					local ht = h.tile
+					-- Push all outer (non-immune) tiles of `zid` into `me`'s hands so `me` directly borders the Spore Core!
+					for _, t in sim:owned_tiles(zid) do
+						if not sim:zombie_tile_immune_to_troops(zid, t) then
+							sim:set_owner(t, me)
+						end
+					end
+					sim.o_troops[me] = 100000
+					local ok = sim:intent_attack_troops(me, ht, 50000)
+					return HttpService:JSONEncode({
+						hive_id = zid,
+						accepted = ok,
+						post_me = sim.o_troops[me],
+						hive_tile = sim.o_hive_tile[zid],
+						hive_hp = sim.o_hive_hp[zid],
+						z_tiles = sim.o_tiles[zid],
+						z_alive = sim.o_alive[zid],
+					})
+				elseif act == "test_nuke_hive" then
+					if sim == nil or me <= 0 then
+						return "no sim"
+					end
+					local hives = st:active_hives()
+					local h = hives[1]
+					if h == nil then
+						return "no hive"
+					end
+					local zid = h.id
+					local ht = h.tile
+					local pre_gold = sim.o_gold[me]
+					sim:_detonate({ uid = 999999, kind = 0, owner = me, to_tile = ht, target_owner = zid, dead = true })
+					return HttpService:JSONEncode({
+						hive_id = zid,
+						hive_tile_after = sim.o_hive_tile[zid],
+						z_tiles_after = sim.o_tiles[zid],
+						z_alive = sim.o_alive[zid],
+						gold_gain = sim.o_gold[me] - pre_gold,
+					})
 				end
 				return "unknown rework " .. tostring(act)
 			elseif sub == "target_bio" then

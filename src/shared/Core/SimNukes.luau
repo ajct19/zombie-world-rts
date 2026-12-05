@@ -647,6 +647,9 @@ function SimNukes.install(C)
 					table.insert(order, o)
 				end
 				lost[o] += 1
+				if self.o_hive_tile ~= nil and self.o_hive_tile[o] == t then
+					self:_on_hive_destroyed(o, n.owner, t)
+				end
 				self:set_owner(t, 0)
 			end
 			local f = readu8(flags, t)
@@ -660,6 +663,17 @@ function SimNukes.install(C)
 		local o_killer = self.o_killer
 		for _, o in order do
 			self:_nuke_troops(o, n.kind, lost[o], before[o])
+			if
+				self.game_mode == "zombie"
+				and self:is_infected(o)
+				and self.o_hive_tile[o] < 0
+				and o_tiles[o] > 0
+				and o_tiles[o] * self.R.K_AREA <= (Rules.ZOMBIE_MIN_STRAIN_FULL_TILES or 120) * 1.5
+			then
+				for _, rt in self:owned_tiles(o) do
+					self:set_owner(rt, 0)
+				end
+			end
 			if o_tiles[o] <= 0 then
 				o_killer[o] = n.owner
 			end

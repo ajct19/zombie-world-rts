@@ -2012,6 +2012,26 @@ function UIRoot._bind_state(self, s: any)
 			ctx:sfx("confirm")
 			self.top:refresh()
 			self.board:mark_dirty()
+		elseif ev_kind == "troops_infected" then
+			if tonumber(old_id) == ctx:me() then
+				local conv_str = UITheme.fmt_troops(tonumber(by_id) or 0)
+				self.alert:flash_biohazard(
+					I18n.t("alert_troops_infected", conv_str),
+					I18n.t("alert_troops_infected_sub"),
+					"bio",
+					4.2
+				)
+				self:relayout_alert()
+				self.feed:toast(Defs.MSG_BAD, I18n.t("toast_troops_infected", conv_str), "skull")
+				ctx:sfx("error")
+			end
+		elseif ev_kind == "hive_immune" then
+			if tonumber(old_id) == ctx:me() then
+				self.alert:flash_biohazard(I18n.t("alert_hive_immune"), I18n.t("alert_hive_immune_sub"), "bio", 4.0)
+				self:relayout_alert()
+				self.feed:toast(Defs.MSG_INFO, I18n.t("toast_hive_immune"), "info")
+				ctx:sfx("error")
+			end
 		elseif ev_kind == "cure_33" then
 			self.alert:flash_biohazard(I18n.t("alert_cure_33"), I18n.t("alert_cure_33_sub"), "vaccine", 5.0)
 			self:relayout_alert()

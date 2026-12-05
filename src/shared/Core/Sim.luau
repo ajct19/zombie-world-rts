@@ -140,6 +140,7 @@ function Sim.new(p_map: any, config: { [string]: any }?): any
 	self._d_cure = false
 	self._d_hives_dirty = false
 	self._d_bio_fx = {} :: { { any } }
+	self._infect_warn_tick = {} :: { [number]: number }
 	--- Wall-clock microseconds of the last step() (diagnostics).
 	self.last_step_usec = 0
 	--- When true, step() accumulates per-subsystem microseconds into `prof` (see PROF_NAMES).
@@ -1383,6 +1384,76 @@ function Sim._median_nation_troops(self: any): number
 	return vals[#vals // 2 + 1]
 end
 
+--- Variant 2: Bio-Hive Spore Core & final strain tiles cannot be conquered by conventional troops or boats.
+function Sim.zombie_tile_immune_to_troops(self: any, tg: number, t: number): boolean
+	if self.game_mode ~= "zombie" or tg <= 0 or not self:is_infected(tg) then
+		return false
+	end
+	local ht = self.o_hive_tile[tg]
+	if ht >= 0 then
+		local core_r = math.max(4, math.ceil((Rules.ZOMBIE_HIVE_CORE_FULL or 6.0) / self.R.K_LIN))
+		if self.range_d2(t, ht) <= core_r * core_r then
+			return true
+		end
+	end
+	if self.o_tiles[tg] * self.R.K_AREA <= (Rules.ZOMBIE_MIN_STRAIN_FULL_TILES or 120) then
+		return true
+	end
+	return false
+end
+
+--- True if `attacker` borders any tile of `target` (optionally requiring at least one non-immune tile).
+function Sim._borders_owner(self: any, attacker: number, target: number, require_attackable: boolean): boolean
+	local owner = self.owner
+	local land = self.land
+	local bnext = self.bnext
+	local W = self.W
+	local N = self.N
+	local b = self.bhead[attacker]
+	while b ~= -1 do
+		local x = b % W
+		local n
+		if b >= W then
+			n = b - W
+			if readi32(owner, n * 4) == target and buffer.readu8(land, n) == 1 then
+				if not require_attackable or not self:zombie_tile_immune_to_troops(target, n) then
+					return true
+				end
+			end
+		end
+		if b < N - W then
+			n = b + W
+			if readi32(owner, n * 4) == target and buffer.readu8(land, n) == 1 then
+				if not require_attackable or not self:zombie_tile_immune_to_troops(target, n) then
+					return true
+				end
+			end
+		end
+		if x > 0 then
+			n = b - 1
+			if readi32(owner, n * 4) == target and buffer.readu8(land, n) == 1 then
+				if not require_attackable or not self:zombie_tile_immune_to_troops(target, n) then
+					return true
+				end
+			end
+		end
+		if x < W - 1 then
+			n = b + 1
+			if readi32(owner, n * 4) == target and buffer.readu8(land, n) == 1 then
+				if not require_attackable or not self:zombie_tile_immune_to_troops(target, n) then
+					return true
+				end
+			end
+		end
+		b = readi32(bnext, b * 4)
+	end
+	return false
+end
+
+function Sim.has_attackable_border(self: any, attacker: number, target: number): boolean
+	return self:_borders_owner(attacker, target, true)
+end
+
 --- Attack intent (also used by the AI). True when troops were committed.
 function Sim.intent_attack(self: any, id: number, t: number, ratio: number): boolean
 	if not Defs.is_finite(ratio) then
@@ -1425,6 +1496,19 @@ function Sim.intent_attack_troops(self: any, id: number, t: number, amount: numb
 	local a = self:start_attack(id, tg, troops, -1)
 	if a == nil and o_troops[id] >= home - 0.5 then
 		-- Refunded: there is no frontier (troops spent cancelling a counter-attack are not refunded).
+		if
+			tg > 0
+			and self.game_mode == "zombie"
+			and self:is_infected(tg)
+			and not self:is_infected(id)
+			and self:_borders_owner(id, tg, false)
+		then
+			if self:is_human(id) then
+				local fx_t = if self.o_hive_tile[tg] >= 0 then self.o_hive_tile[tg] else t
+				table.insert(self._d_bio_fx, { "hive_immune", fx_t, id, tg })
+			end
+			return false
+		end
 		if tg ~= 0 then
 			self:msg(id, Defs.MSG_INFO, "You don't border " .. self.o_name[tg] .. " — send a boat")
 		else

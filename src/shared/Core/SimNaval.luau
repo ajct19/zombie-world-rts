@@ -204,6 +204,13 @@ function SimNaval.install(C)
 			end
 		end
 		local tg = readi32(self.owner, t * 4)
+		if tg ~= 0 and not self:is_infected(id) and self:zombie_tile_immune_to_troops(tg, t) then
+			self.o_troops[id] += u.troops
+			if self:is_human(id) then
+				table.insert(self._d_bio_fx, { "hive_immune", t, id, tg })
+			end
+			return
+		end
 		if tg ~= 0 and not self:_landing_allowed(id, tg) then
 			-- The coast changed hands while at sea and this attack isn't allowed (a spawn shield,
 			-- human protection).
@@ -237,6 +244,9 @@ function SimNaval.install(C)
 			return false
 		end
 		local tg = readi32(self.owner, t * 4)
+		if tg ~= 0 and not self:is_infected(id) and self:zombie_tile_immune_to_troops(tg, t) then
+			return false
+		end
 		return tg ~= id and not (tg ~= 0 and self:allied(id, tg))
 	end
 

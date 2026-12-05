@@ -626,6 +626,20 @@ function SimArsenal.install(C)
 			else
 				self.o_hive_frozen_until[zid] = self.tick + freeze_ticks
 			end
+			-- Once a strain's Bio-Hive is gone, an Antidote Drop finishes off tiny remaining spore pockets.
+			if
+				self.phase == Defs.PHASE_PLAYING
+				and self.o_alive[zid] == 1
+				and self.o_hive_tile[zid] < 0
+				and self.o_tiles[zid] > 0
+				and self.o_tiles[zid] * R.K_AREA <= (Rules.ZOMBIE_MIN_STRAIN_FULL_TILES or 120) * 1.5
+			then
+				for _, rt in self:owned_tiles(zid) do
+					self:set_owner(rt, 0)
+					purged += 1
+				end
+				self.o_killer[zid] = id
+			end
 		end
 		if self._d_bio_fx ~= nil then
 			table.insert(self._d_bio_fx, { "antidote_drop", tile, id, purged })

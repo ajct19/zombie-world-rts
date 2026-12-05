@@ -402,6 +402,10 @@ function FxLayer.on_bio_event(self: any, ev_kind: string, a1: any, _a2: any, _a3
 	elseif ev_kind == "cure_33" or ev_kind == "cure_66" or ev_kind == "cure_100" then
 		add(self, tile, 10, 165, 2.0, COL_BIO_VAX, true)
 		add(self, tile, 6, 110, 1.5, COL_BIO_GOLD, false)
+	elseif ev_kind == "troops_infected" then
+		add(self, tile, 5, 70, 1.3, COL_BIO_GREEN, true)
+	elseif ev_kind == "hive_immune" then
+		add(self, tile, 4, 55, 1.2, COL_BIO_GREEN, false)
 	end
 end
 

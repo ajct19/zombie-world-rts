@@ -491,6 +491,14 @@ function SimAI:_defend(sim, id: number): boolean
 		return false
 	end
 	local ratio = math.clamp(worst.troops * 1.25 / math.max(mine, 1.0), 0.05, 0.4)
+	if sim.game_mode == "zombie" and sim:is_infected(x) then
+		if not sim:has_attackable_border(id, x) then
+			return false
+		end
+		if not sim:vaccine_active(id) and (sim.o_hive_frozen_until[x] or 0) <= sim.tick then
+			ratio = math.min(ratio, 0.15)
+		end
+	end
 	return sim:intent_attack(id, tile, ratio)
 end
 
@@ -538,11 +546,15 @@ function SimAI:_consider_war(sim, id: number, fill: number, age: number): boolea
 			s *= 1.35
 		end
 		if sim:is_infected(p) then
+			if not sim:has_attackable_border(id, p) then
+				continue
+			end
+			local shielded = sim:vaccine_active(id) or (sim.o_hive_frozen_until[p] or 0) > sim.tick
 			if sim.o_bot[id] == 1 then
-				s *= 1.35
+				s *= if shielded then 1.5 else 0.12
 			else
 				local out_age = sim.tick - (sim.outbreak_tick or 0)
-				s *= if at_war then 1.0 elseif out_age < 1200 then 0.25 else 0.75
+				s *= if shielded then 1.2 elseif out_age < 1200 then 0.12 else 0.20
 			end
 		end
 		if at_war then
@@ -601,7 +613,7 @@ function SimAI:_boat_at(sim, id: number, tile: number, ratio: number): boolean
 end
 
 function SimAI:_consider_antidote(sim, id: number)
-	if sim.o_scount[id * 16 + Defs.S_ANTIDOTE] <= 0 or sim.o_gold[id] < 60000 then
+	if sim:struct_count(id, Defs.S_ANTIDOTE) <= 0 or sim.o_gold[id] < 60000 then
 		return
 	end
 	local reach = sim.R.launch_range(Defs.N_ANTIDOTE)
@@ -617,13 +629,23 @@ function SimAI:_consider_antidote(sim, id: number)
 	if #centers == 0 then
 		return
 	end
+	local finish_rich = sim.o_gold[id] >= 150000
 	for zid = 1, sim.owner_total do
 		if sim.o_alive[zid] == 1 and sim:is_infected(zid) then
 			local ht = sim.o_hive_tile[zid]
-			if ht >= 0 and (sim.o_hive_frozen_until[zid] or 0) <= sim.tick then
+			local target_t = -1
+			if ht >= 0 and ((sim.o_hive_frozen_until[zid] or 0) <= sim.tick or finish_rich) then
+				target_t = ht
+			elseif ht < 0 and sim.o_tiles[zid] > 0 and finish_rich then
+				local bt = sim.bhead[zid]
+				if bt >= 0 then
+					target_t = bt
+				end
+			end
+			if target_t >= 0 then
 				for _, ct in centers do
-					if range_d2(ct, ht) <= reach2 then
-						if sim:launch_nuke(id, "antidote", ht) then
+					if range_d2(ct, target_t) <= reach2 then
+						if sim:launch_nuke(id, "antidote", target_t) then
 							return
 						end
 					end
@@ -682,7 +704,7 @@ function SimAI:_think_zombie(sim, id: number)
 		if o_kind[p] == KIND_TRIBE then
 			score *= 2.2
 		else
-			local clabs = sim.o_alevel[p * 16 + Defs.S_CURELAB] or 0
+			local clabs = sim.o_alevel[p * Defs.STRUCT_KIND_COUNT + Defs.S_CURELAB] or 0
 			if clabs > 0 then
 				score *= 1.8 + 0.4 * clabs
 			end

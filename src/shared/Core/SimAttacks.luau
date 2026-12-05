@@ -219,6 +219,9 @@ end
 --- Queues target tile `t` (_add_neighbors' body for one neighbour): priority from the current
 --- ownership of its neighbours, added to the attack's border.
 local function _push(self: any, a: any, t: number)
+	if a.target ~= 0 and self:zombie_tile_immune_to_troops(a.target, t) then
+		return
+	end
 	local owner = self.owner
 	local at = a.attacker
 	local W = self.W
@@ -474,6 +477,38 @@ function SimAttacks.install(C: any)
 	-- Starting / ending
 	-- =========================================================================================
 
+	--- Variant 2: attacking an infected strain without Bio-Shield or Hive Freeze infects 50% of human
+	--- troops (25% for neutral AI bots), converting them straight into the target Zombie army (up to cap).
+	function C._infect_attacking_troops(self: any, attacker: number, target: number, troops: number, anchor_tile: number): number
+		if self.game_mode ~= "zombie" or target <= 0 or not self:is_infected(target) or self:is_infected(attacker) then
+			return troops
+		end
+		if self:vaccine_active(attacker) or (self.o_hive_frozen_until[target] or 0) > self.tick then
+			return troops
+		end
+		local share = if self.o_kind[attacker] == Defs.KIND_HUMAN
+			then (Rules.ZOMBIE_ATTACK_INFECT_SHARE or 0.50)
+			else (Rules.ZOMBIE_AI_ATTACK_INFECT_SHARE or 0.25)
+		local converted = math.floor(troops * share)
+		if converted < 1 then
+			return troops
+		end
+		local cap_lim = math.max(self.o_cap[target], Rules.START_TROOPS_ZOMBIE) * (Rules.ZOMBIE_FEED_CAP_MULT or 2.0)
+		if self.o_troops[target] < cap_lim then
+			self.o_troops[target] = math.min(cap_lim, self.o_troops[target] + converted)
+		end
+		self._force_stats = true
+		if self:is_human(attacker) and self.tick - (self._infect_warn_tick[attacker] or -1000) >= 50 then
+			self._infect_warn_tick[attacker] = self.tick
+			local fx_tile = if anchor_tile >= 0
+				then anchor_tile
+				elseif self.o_hive_tile[target] >= 0 then self.o_hive_tile[target]
+				else (self.o_spawn_tile[attacker] or 0)
+			table.insert(self._d_bio_fx, { "troops_infected", fx_tile, attacker, converted })
+		end
+		return troops - converted
+	end
+
 	--- Commits `troops` (already removed from the attacker's home troops) against `target`.
 	--- `beachhead` >= 0 seeds from that tile only (boat landings). Returns the attack or nil; on
 	--- nil the troops have been returned (or spent cancelling an opposing attack).
@@ -482,6 +517,25 @@ function SimAttacks.install(C: any)
 		local o_troops = self.o_troops
 		if troops < 1.0 then
 			o_troops[attacker] += troops
+			return nil
+		end
+		-- Before converting any unshielded troops, make sure a fresh land attack actually has an
+		-- attackable (non-immune) frontier or an opposing attack to collide with.
+		if
+			bh < 0
+			and target > 0
+			and self.game_mode == "zombie"
+			and self:is_infected(target)
+			and not self:is_infected(attacker)
+			and self:attack_between(attacker, target) == nil
+			and self:attack_between(target, attacker) == nil
+			and not self:has_attackable_border(attacker, target)
+		then
+			o_troops[attacker] += troops
+			return nil
+		end
+		troops = self:_infect_attacking_troops(attacker, target, troops, bh)
+		if troops < 1.0 then
 			return nil
 		end
 		local counter = target ~= 0 and self:attack_between(target, attacker) ~= nil
@@ -809,6 +863,10 @@ function SimAttacks.install(C: any)
 		local budget = 1.0
 		local taken = 0
 		while budget > 0.0 do
+			if tg_inf and o_tiles[tg] * K_AREA <= (Rules.ZOMBIE_MIN_STRAIN_FULL_TILES or 120) then
+				self:end_attack(a, true)
+				return
+			end
 			if a.troops < 1.0 then
 				-- An attack that runs out of troops simply ends.
 				a.troops = 0.0
@@ -816,7 +874,7 @@ function SimAttacks.install(C: any)
 				return
 			end
 			local t = a.head
-			if t >= 0 and (readi32(owner, t * 4) ~= tg or not touches(self, t, at)) then
+			if t >= 0 and (readi32(owner, t * 4) ~= tg or not touches(self, t, at) or (tg_inf and self:zombie_tile_immune_to_troops(tg, t))) then
 				a.head = -1
 				a.chew = 0.0
 				t = -1
@@ -831,7 +889,7 @@ function SimAttacks.install(C: any)
 					self:end_attack(a, true)
 					return
 				end
-				if readi32(owner, t * 4) ~= tg or readu8(land, t) == 0 or not touches(self, t, at) then
+				if readi32(owner, t * 4) ~= tg or readu8(land, t) == 0 or not touches(self, t, at) or (tg_inf and self:zombie_tile_immune_to_troops(tg, t)) then
 					continue
 				end
 				-- _add_neighbors(tile) runs before the tile changes hands.
@@ -920,6 +978,7 @@ function SimAttacks.install(C: any)
 				taken += 1
 				if
 					not neutral
+					and not tg_inf
 					and o_tiles[tg] * K_AREA < Rules.ANNEX_BELOW_FULL_TILES
 					and (o_kind[tg] ~= Defs.KIND_HUMAN or a.troops > o_troops[tg])
 				then
