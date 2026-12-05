@@ -584,16 +584,26 @@ local function build(K_LIN: number): any
 		id: number,
 		kind_name: string,
 		tile: number
-	): { ok: boolean, tile: number, upgrade_sid: number, cost: number, reason: string }
+	): { ok: boolean, tile: number, upgrade_sid: number, upgrade_uid: number?, upgrade_level: number?, cost: number, reason: string }
 		local R = Rules.for_map(state.map)
 		if R ~= Rules then
 			return R.placement(state, id, kind_name, tile)
 		end
-		local out = { ok = false, tile = -1, upgrade_sid = 0, cost = Rules.cost_of(state, id, kind_name), reason = "" }
+		local out: { ok: boolean, tile: number, upgrade_sid: number, upgrade_uid: number?, upgrade_level: number?, cost: number, reason: string } =
+			{ ok = false, tile = -1, upgrade_sid = 0, upgrade_uid = 0, upgrade_level = 0, cost = Rules.cost_of(state, id, kind_name), reason = "" }
 		if kind_name == "warship" then
-			local p = Rules.warship_port(state, id, tile)
-			out.tile = p
-			out.reason = if p >= 0 then "" else "no_port"
+			local uw_uid, uw_lv, uw_tile = Rules.warship_upgrade_at(state, id, tile)
+			if uw_uid > 0 then
+				out.tile = uw_tile
+				out.upgrade_uid = uw_uid
+				out.upgrade_level = uw_lv
+				out.cost = Rules.warship_upgrade_cost(uw_lv - 1)
+				out.reason = ""
+			else
+				local p = Rules.warship_port(state, id, tile)
+				out.tile = p
+				out.reason = if p >= 0 then "" else "no_port"
+			end
 		else
 			local kind = Defs.struct_kind_from_name(kind_name)
 			local r = Rules.place_site(
@@ -644,6 +654,43 @@ local function build(K_LIN: number): any
 			end
 		end
 		return best
+	end
+
+	--- Nearest own upgradable warship (Lv. 1..2) within WARSHIP_UPGRADE_SNAP_FULL full-size tiles
+	--- of `tile`. Returns (uid, next_level, unit_tile), or (0, 0, -1).
+	function Rules.warship_upgrade_at(state: any, id: number, tile: number): (number, number, number)
+		if state == nil or tile < 0 or state.map == nil or state.units == nil then
+			return 0, 0, -1
+		end
+		local snap = Rules.WARSHIP_UPGRADE_SNAP_FULL / K_LIN
+		local r2 = snap * snap
+		local range_d2 = state.map.range_d2
+		local best_uid, best_lv, best_tile = 0, 0, -1
+		local bd = math.huge
+		for _, u in state.units do
+			if u.kind ~= Defs.U_WARSHIP or u.owner ~= id then
+				continue
+			end
+			local lv = u.level or 1
+			if lv >= Rules.WARSHIP_MAX_LEVEL then
+				continue
+			end
+			local ut = if type(state.unit_tile) == "function"
+				then state:unit_tile(u)
+				elseif u.path ~= nil and #u.path > 0 then u.path[1]
+				else -1
+			if ut < 0 then
+				continue
+			end
+			local d = range_d2(tile, ut)
+			if d <= r2 and (d < bd or (d == bd and (best_uid == 0 or u.uid < best_uid))) then
+				bd = d
+				best_uid = u.uid
+				best_lv = lv + 1
+				best_tile = ut
+			end
+		end
+		return best_uid, best_lv, best_tile
 	end
 
 	-- ---------------------------------------------------------------------------------------------
@@ -796,8 +843,11 @@ local function build(K_LIN: number): any
 	--- tradeShipShortRangeDebuff 300 full-size tiles (manhattan) — closer ports get no bonus weight.
 	Rules.TRADE_SHORT_RANGE_FULL = 300.0
 	-- Warships (warship*, warship and shell stats) -------------------------------------------------
-	--- maxHealth 1000; +20 % per veterancy level (max 3), which also scales shell damage +20 %.
+	--- maxHealth 1000 (Lv.1) / 1400 (Lv.2) / 1850 (Lv.3); +20 % per veterancy level (max 3),
+	--- which also scales shell damage +20 %.
 	Rules.WARSHIP_HP = 1000
+	Rules.WARSHIP_MAX_LEVEL = 3
+	Rules.WARSHIP_UPGRADE_SNAP_FULL = 18.0
 	Rules.WARSHIP_MAX_VET = 3
 	Rules.WARSHIP_VET_HP_PCT = 20
 	Rules.WARSHIP_VET_DMG_PCT = 20
@@ -846,18 +896,54 @@ local function build(K_LIN: number): any
 	--- Build-click snap radius (the build search radius), for the UI.
 	Rules.BUILD_SNAP_RADIUS = 15.0 / K_LIN
 
-	--- Max health of a warship with `vet` veterancy (maxHealthWithVeterancy).
-	function Rules.warship_max_hp(vet: number): number
-		return 1000 * (100 + clampi(vet, 0, 3) * 20) // 100
+	--- Gold cost to upgrade a warship from `current_level` (1 → 2: 500K, 2 → 3: 1M, else -1).
+	function Rules.warship_upgrade_cost(current_level: number?): number
+		local lv = current_level or 1
+		if lv == 1 then
+			return 500000
+		elseif lv == 2 then
+			return 1000000
+		end
+		return -1
 	end
 
-	--- Shell damage for a die `roll` in 1..5 and the shooter's veterancy.
-	function Rules.shell_damage(roll: number, vet: number): number
+	--- Probability a warship of `level` intercepts an allied trade ship in Zombie mode (Lv.2: 50%, Lv.3: 75%).
+	function Rules.warship_ally_pirate_chance(level: number?): number
+		local lv = clampi(level or 1, 1, 3)
+		if lv == 3 then
+			return 0.75
+		elseif lv == 2 then
+			return 0.50
+		end
+		return 0.0
+	end
+
+	--- Max health of a warship with `vet` veterancy and upgrade `level` (1..3).
+	function Rules.warship_max_hp(vet: number, level: number?): number
+		local lv = clampi(level or 1, 1, 3)
+		local base = if lv == 3 then 1850 elseif lv == 2 then 1400 else 1000
+		return base * (100 + clampi(vet, 0, 3) * 20) // 100
+	end
+
+	--- Shell damage for a die `roll` in 1..5, shooter's veterancy and upgrade `level` (1..3).
+	function Rules.shell_damage(roll: number, vet: number, level: number?): number
 		local mult = (clampi(roll, 1, 5) - 1) * 25 + 200
 		if vet > 0 then
 			mult = Defs.idiv(mult * (100 + vet * 20), 100)
 		end
+		local lv = clampi(level or 1, 1, 3)
+		if lv > 1 then
+			mult = Defs.idiv(mult * (if lv == 3 then 150 else 125), 100)
+		end
 		return trunc(Defs.round(250 / 250.0 * mult))
+	end
+
+	--- Warship ticks per tile x100 for upgrade `level` (1..3): Lv.2 +18% speed, Lv.3 +35% speed.
+	function Rules.warship_tpt(level: number?, hunting: boolean?): number
+		local lv = clampi(level or 1, 1, 3)
+		local base = if hunting then 50.0 else 100.0
+		local speed_mult = if lv == 3 then 1.35 elseif lv == 2 then 1.18 else 1.0
+		return math.max(1, trunc(base * K_LIN / speed_mult))
 	end
 
 	--- Ticks a shell needs to cover `dist_tiles` of our tiles.
@@ -865,9 +951,11 @@ local function build(K_LIN: number): any
 		return math.max(1, trunc(math.ceil(dist_tiles * K_LIN / 3.0)))
 	end
 
-	--- Targeting range of warships in our tiles (euclidean, map.range_d2).
-	function Rules.warship_range(): number
-		return 130.0 / K_LIN
+	--- Targeting range of warships in our tiles (euclidean, map.range_d2), scaling by upgrade level.
+	function Rules.warship_range(level: number?): number
+		local lv = clampi(level or 1, 1, 3)
+		local full = if lv == 3 then 160.0 elseif lv == 2 then 145.0 else 130.0
+		return full / K_LIN
 	end
 
 	--- Transports an owner may have at sea at once (boatMaxNumber; a `player`: MAX_BOATS_PLAYER).

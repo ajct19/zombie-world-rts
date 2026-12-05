@@ -554,13 +554,22 @@ function UnitLayer.tick(self: any, _dt: number)
 		else
 			x, y = cam:map_to_screen(UnitLayer.unit_uv(st, u, rt))
 		end
-		if not cam:on_screen(x, y, px) then
+		local upx = px
+		if kind == U_WARSHIP then
+			local lv = u.level or 1
+			if lv >= 3 then
+				upx = math.round(px * 1.38)
+			elseif lv == 2 then
+				upx = math.round(px * 1.20)
+			end
+		end
+		if not cam:on_screen(x, y, upx) then
 			continue
 		end
 		if pick then
 			self._screen[uid] = Vector2.new(x, y)
 		end
-		self:_sprite(uid * 16, col, u.owner, x, y, px, seen)
+		self:_sprite(uid * 16, col, u.owner, x, y, upx, seen)
 		drawn += 1
 	end
 	self._drawn = drawn
@@ -714,7 +723,18 @@ function UnitLayer.tick(self: any, _dt: number)
 	local sp = self._screen[self._selected]
 	if sp then
 		local ring = self._sel_ring
-		ring.Size = UDim2.fromOffset(px * 2, px * 2)
+		local sel_u = st.units[self._selected]
+		local rscale = 1.0
+		if sel_u ~= nil and sel_u.kind == Defs.U_WARSHIP then
+			local slv = sel_u.level or 1
+			if slv >= 3 then
+				rscale = 1.38
+			elseif slv == 2 then
+				rscale = 1.20
+			end
+		end
+		local rpx = math.round(px * 2 * rscale)
+		ring.Size = UDim2.fromOffset(rpx, rpx)
 		ring.Position = UDim2.fromOffset(math.round(sp.X), math.round(sp.Y))
 		ring.Visible = true
 	else

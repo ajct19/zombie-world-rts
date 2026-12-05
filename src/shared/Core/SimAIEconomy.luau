@@ -772,9 +772,24 @@ function SimAIEconomy.install(C)
 	end
 
 	-- Each attack cycle, chance 1 in 50: the first warship, patrolling a random
-	-- sea tile within 250 full-size tiles of one of the nation's ports.
+	-- sea tile within 250 full-size tiles of one of the nation's ports. Rich nations with
+	-- existing warships also occasionally upgrade them to Lv. 2 / Lv. 3.
 	function C:_maybe_spawn_warship(sim, id: number)
-		if sim.rng:randi() % 50 ~= 0 or sim.o_warships[id] > 0 or sim.o_gold[id] <= self:_warship_cost(sim, id) then
+		if sim.o_warships[id] > 0 then
+			if sim.rng:randi() % 35 == 0 then
+				for _, w in sim.warship_list do
+					if not w.dead and w.owner == id and (w.level or 1) < Rules.WARSHIP_MAX_LEVEL then
+						local cost = Rules.warship_upgrade_cost(w.level or 1)
+						if cost > 0 and sim.o_gold[id] >= cost * 1.8 then
+							sim:upgrade_warship(id, w.uid)
+							return
+						end
+					end
+				end
+			end
+			return
+		end
+		if sim.rng:randi() % 50 ~= 0 or sim.o_gold[id] <= self:_warship_cost(sim, id) then
 			return
 		end
 		local ports = {}
@@ -822,6 +837,9 @@ function SimAIEconomy.install(C)
 	end
 
 	function C:on_trade_captured(sim, victim: number, captor: number, t: number)
+		if sim:allied(victim, captor) then
+			return
+		end
 		if self:_tracks_ships(sim, victim) then
 			self:_retaliate(sim, victim, t, captor)
 		end

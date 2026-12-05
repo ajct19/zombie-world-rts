@@ -172,7 +172,9 @@ function Unit.new(): Unit
 		-- trade ships: full-size tiles sailed before a capture re-route; original owner (0 = never captured)
 		traveled = 0,
 		orig_owner = 0,
+		pirated_ally = false,
 		-- warships (per-ship state, see SimWarships)
+		level = 1,
 		hp = 0,
 		max_hp = 0,
 		vet = 0,
@@ -191,6 +193,9 @@ function Unit.new(): Unit
 		-- uid → true of one-shot targets already shelled (warships only; see SimWarships).
 		shelled = nil :: { [number]: boolean }?,
 		shelled_n = 0,
+		-- uid → true of allied trade ships rolled to be intercepted by this upgraded warship.
+		pirate_ok = nil :: { [number]: boolean }?,
+		pirate_n = 0,
 		near_port = false,
 		near_port_tick = -100000,
 		body = 0,
@@ -1744,6 +1749,7 @@ function SimStructures.install(C)
 				u.vet,
 				u.state,
 				u.patrol,
+				u.level or 1,
 			})
 		end
 		return out

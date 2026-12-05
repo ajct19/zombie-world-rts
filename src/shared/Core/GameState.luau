@@ -55,6 +55,7 @@ local SIGNALS = {
 	"unit_removed", -- (uid, reason)
 	"unit_hp_changed", -- (uid)
 	"unit_veterancy_changed", -- (uid)
+	"unit_leveled", -- (uid)
 	"unit_state_changed", -- (uid)
 	"shell_fired", -- (id)
 	"shell_impact", -- (id, hit)
@@ -133,6 +134,7 @@ export type UnitInfo = {
 	veterancy: number,
 	state: number,
 	patrol_tile: number,
+	level: number,
 }
 export type SamMissileInfo = {
 	sam_sid: number,
@@ -728,6 +730,17 @@ function GameState.count_units(self: GameState, id: number, kind: number): numbe
 		end
 	end
 	return n
+end
+
+function GameState.unit_tile(self: GameState, u: UnitInfo): number
+	local path = u.path
+	local n = if path ~= nil then #path else 0
+	if n == 0 then
+		return -1
+	end
+	local tpt = math.max(u.ticks_per_tile_x100 or 100, 1)
+	local idx = math.clamp((self.tick - u.start_tick) * 100 // tpt, 0, n - 1)
+	return path[idx + 1]
 end
 
 --- Map-space centre of tile `i` as numbers: x + 0.5, y + 0.5, 0.
@@ -1408,6 +1421,14 @@ HANDLERS[Ev.UNIT_VET] = function(self, e)
 	end
 end
 
+HANDLERS[Ev.UNIT_LEVEL] = function(self, e)
+	local u = self.units[e[2]]
+	if u ~= nil then
+		u.level = tonumber(e[3]) or 1
+		self.unit_leveled:Fire(u.uid)
+	end
+end
+
 HANDLERS[Ev.UNIT_STATE] = function(self, e)
 	local u = self.units[e[2]]
 	if u ~= nil then
@@ -1591,6 +1612,7 @@ function GameState._add_unit(self: GameState, args: { any }, o: number)
 		veterancy = 0,
 		state = 0,
 		patrol_tile = -1,
+		level = 1,
 	}
 	if #args - o >= 12 then
 		u.hp = args[o + 8]
@@ -1598,6 +1620,9 @@ function GameState._add_unit(self: GameState, args: { any }, o: number)
 		u.veterancy = args[o + 10]
 		u.state = args[o + 11]
 		u.patrol_tile = args[o + 12]
+	end
+	if #args - o >= 13 then
+		u.level = tonumber(args[o + 13]) or 1
 	end
 	self.units[u.uid] = u
 end

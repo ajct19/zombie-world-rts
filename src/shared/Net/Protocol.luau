@@ -136,6 +136,7 @@ Protocol.INTENT_TYPES = {
 	"spore_drop", -- {tile}: Zombie Plague infected player ability — open a spore beachhead anywhere on land
 	"antidote_drop", -- {tile}: Zombie Plague survivor ability — targeted Antidote Strike + 20s bio-shield
 	"omega_choice", -- {accept}: Zombie Plague Sleeper Agent offer — accept Patient Omega Boss conversion or suppress
+	"upgrade_warship", -- {uid}: upgrade an own warship (Lv. 1 → 2 → 3)
 }
 local INTENT_INDEX: { [string]: number } = {}
 for i, name in Protocol.INTENT_TYPES do

@@ -630,6 +630,33 @@ function UIRules.active_structs(self: any, kind: number): (number, number, numbe
 	return m.act[k], building, if building > 0 then m.soonest[k] else 0.0
 end
 
+--- Lowest upgrade cost among the local player's own warships (Lv. 1..2), or -1 if none.
+function UIRules.min_warship_upgrade_cost(self: any): number
+	local s = self.ctx.state
+	if s == nil then
+		return -1
+	end
+	local me = self.ctx:me()
+	if me == 0 then
+		return -1
+	end
+	local R = Rules()
+	local max_lv = R.WARSHIP_MAX_LEVEL or 3
+	local best = -1
+	for _, u in s.units do
+		if u.owner == me and u.kind == Defs.U_WARSHIP then
+			local lv = u.level or 1
+			if lv < max_lv then
+				local uc = R.warship_upgrade_cost(lv)
+				if uc > 0 and (best < 0 or uc < best) then
+					best = uc
+				end
+			end
+		end
+	end
+	return best
+end
+
 --- {ok, locked, reason, cost} — whether the action can be used right now (ignores the target).
 function UIRules.availability(self: any, kind: string): { [string]: any }
 	local ctx = self.ctx
@@ -729,16 +756,24 @@ function UIRules.availability(self: any, kind: string): { [string]: any }
 		out.locked = true
 		return out
 	end
-	if kind == "warship" and self:struct_count(Defs.S_PORT) == 0 then
-		out.reason = I.t("avail_req_port")
-		out.locked = true
-		return out
-	end
 	if kind == "warship" then
-		local act, _, soon = self:active_structs(Defs.S_PORT)
-		if act == 0 then
-			out.reason = I.t("avail_port_building", T().fmt_time(math.ceil(soon)))
+		local upg_cost = self:min_warship_upgrade_cost()
+		local has_upg = upg_cost > 0
+		if not has_upg and self:struct_count(Defs.S_PORT) == 0 then
+			out.reason = I.t("avail_req_port")
 			out.locked = true
+			return out
+		end
+		if not has_upg then
+			local act, _, soon = self:active_structs(Defs.S_PORT)
+			if act == 0 then
+				out.reason = I.t("avail_port_building", T().fmt_time(math.ceil(soon)))
+				out.locked = true
+				return out
+			end
+		end
+		if has_upg and c > 0 and upg_cost < c and (o.gold or 0) >= upg_cost then
+			out.ok = true
 			return out
 		end
 	end
@@ -923,6 +958,20 @@ function UIRules.resolve_placement(self: any, kind: string, tile: number): { [st
 	local code = tostring(r.reason or "")
 	local rtile = tonumber(r.tile) or -1
 	if kind == "warship" then
+		local uw_uid = tonumber(r.upgrade_uid) or 0
+		if uw_uid > 0 then
+			out.upgrade = true
+			out.uid = uw_uid
+			out.level = tonumber(r.upgrade_level) or 2
+			out.cost = tonumber(r.cost) or 500000
+			out.tile = if rtile >= 0 then rtile else tile
+			out.code = code
+			out.ok = code == ""
+			if code ~= "" then
+				out.reason = place_reason(code)
+			end
+			return out
+		end
 		-- the tap picks the patrol target on the sea; Rules returns the launching port.
 		out.port = rtile
 		out.ok = code == "" and s.map:is_water(tile)

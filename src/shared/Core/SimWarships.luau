@@ -128,8 +128,32 @@ function SimWarships.install(C)
 
 	-- Warship spawn (same rule as Rules.warship_port on a GameState): from the nearest (manhattan)
 	-- finished own port on the clicked water body (any body when land is clicked); it patrols
-	-- around the clicked sea tile.
+	-- around the clicked sea tile. Clicking near an existing own upgradable warship upgrades it instead.
 	function C:build_warship(id: number, t: number): boolean
+		if t >= 0 and t < self.N then
+			local snap = Rules.WARSHIP_UPGRADE_SNAP_FULL / self.R.K_LIN
+			local r2 = snap * snap
+			local range_d2 = self.range_d2
+			local best_w = nil
+			local bwd = math.huge
+			for _, w in self.warship_list do
+				if w.dead or w.owner ~= id or (w.level or 1) >= Rules.WARSHIP_MAX_LEVEL then
+					continue
+				end
+				local wt = self:unit_tile(w)
+				if wt < 0 then
+					continue
+				end
+				local d = range_d2(t, wt)
+				if d <= r2 and (best_w == nil or d < bwd or (d == bwd and w.uid < best_w.uid)) then
+					bwd = d
+					best_w = w
+				end
+			end
+			if best_w ~= nil then
+				return self:upgrade_warship(id, best_w.uid)
+			end
+		end
 		local geo_manhattan = self.geo_manhattan
 		local map = self.map
 		local body = -1
@@ -167,11 +191,12 @@ function SimWarships.install(C)
 		local u = Unit.new()
 		u.kind = U_WARSHIP
 		u.owner = id
+		u.level = 1
 		u.path = { best.water }
 		u.start_tick = tick
-		u.tpt = self.R.WARSHIP_TPT_X100
+		u.tpt = self.R.warship_tpt(1, false)
 		u.end_tick = tick
-		u.max_hp = Rules.warship_max_hp(0)
+		u.max_hp = Rules.warship_max_hp(0, 1)
 		u.hp = u.max_hp
 		u.body = readu16(nav.body, best.water * 2)
 		u.patrol = best.water
@@ -185,6 +210,42 @@ function SimWarships.install(C)
 		self:add_unit(u)
 		self:ev({ Ev.UNIT_HP, u.uid, u.hp, u.max_hp })
 		self:_emit_state(u)
+		return true
+	end
+
+	-- Upgrade an own warship (Lv. 1 → Lv. 2: 500K, Lv. 2 → Lv. 3: 1M).
+	-- Raises max HP (healing by delta), shell damage, targeting range, speed, and unlocks
+	-- allied trade cargo interception (50% / 75%) in Zombie mode.
+	function C:upgrade_warship(id: number, uid: number): boolean
+		local u = self.units[uid]
+		if u == nil or u.dead or u.kind ~= U_WARSHIP or u.owner ~= id then
+			return false
+		end
+		local lv = u.level or 1
+		if lv >= Rules.WARSHIP_MAX_LEVEL then
+			self:msg(id, Defs.MSG_INFO, "Warship is already at max level")
+			return false
+		end
+		local cost = Rules.warship_upgrade_cost(lv)
+		if cost < 0 or self.o_gold[id] < cost then
+			self:msg(id, Defs.MSG_INFO, "Not enough gold to upgrade Warship")
+			return false
+		end
+		self.o_gold[id] -= cost
+		u.level = lv + 1
+		local old_max = u.max_hp
+		u.max_hp = Rules.warship_max_hp(u.vet, u.level)
+		u.hp = math.min(u.max_hp, u.hp + math.max(0, u.max_hp - old_max))
+		local new_tpt = self.R.warship_tpt(u.level, u.hunt_uid ~= 0)
+		if #u.path >= 2 and self.tick < u.end_tick then
+			if not self:_set_course(u, u.path[#u.path], new_tpt) then
+				u.tpt = new_tpt
+			end
+		else
+			u.tpt = new_tpt
+		end
+		self:ev({ Ev.UNIT_LEVEL, u.uid, u.level })
+		self:ev({ Ev.UNIT_HP, u.uid, u.hp, u.max_hp })
 		return true
 	end
 
@@ -325,7 +386,12 @@ function SimWarships.install(C)
 			u.target_uid = if tgt ~= nil then tgt.uid else 0
 		elseif u.target_uid ~= 0 then
 			tgt = self.units[u.target_uid]
-			if tgt == nil or tgt.dead or tgt.owner == u.owner or self:allied(tgt.owner, u.owner) then
+			if
+				tgt == nil
+				or tgt.dead
+				or tgt.owner == u.owner
+				or (self:allied(tgt.owner, u.owner) and not (u.pirate_ok ~= nil and u.pirate_ok[tgt.uid]))
+			then
 				tgt = nil
 				u.target_uid = 0
 			end
@@ -394,7 +460,7 @@ function SimWarships.install(C)
 		if t < 0 then
 			t = self:_random_patrol_tile(u, pos, true)
 		end
-		if t < 0 or not self:_set_course(u, t, self.R.WARSHIP_TPT_X100) then
+		if t < 0 or not self:_set_course(u, t, self.R.warship_tpt(u.level, false)) then
 			u.target_tile = -1
 			return
 		end
@@ -530,13 +596,38 @@ function SimWarships.install(C)
 		return out, n
 	end
 
-	-- Best target: non-allied ships within warshipTargettingRange, transport > warship >
-	-- trade ship, then nearest; skips docked warships and one-shot targets already shelled.
+	-- True when an upgraded Coalition warship (Lv. 2+) in Zombie mode may roll to intercept an
+	-- allied trade ship (never intercepting cargo leaving from or bound for u.owner's own port,
+	-- and never re-pirating already-diverted allied cargo).
+	function C:_can_pirate_ally_trade(u, v): boolean
+		if self.game_mode ~= "zombie" or (u.level or 1) < 2 then
+			return false
+		end
+		if v.kind ~= U_TRADE or v.owner == u.owner or v.pirated_ally then
+			return false
+		end
+		if self:is_infected(u.owner) or self:is_infected(v.owner) then
+			return false
+		end
+		local src = self.structs[v.src_sid]
+		if src ~= nil and src.owner == u.owner then
+			return false
+		end
+		local dst = self.structs[v.dst_sid]
+		if dst ~= nil and dst.owner == u.owner then
+			return false
+		end
+		return self:allied(v.owner, u.owner) or (dst ~= nil and self:allied(dst.owner, u.owner))
+	end
+
+	-- Best target: non-allied ships within warshipTargettingRange (plus allied trade ships in Zombie
+	-- mode for Lv.2+ warships on a one-time 50%/75% roll), transport > warship > trade ship, then
+	-- nearest; skips docked warships and one-shot targets already shelled.
 	-- Trade ships only with a reachable own port, within patrol range of the patrol tile, not
-	-- hugging a shore (safe from pirates) and not bound for an own / allied port.
+	-- hugging a shore (safe from pirates) and not bound for an own / (un-piratable) allied port.
 	function C:_find_target(u, pos: number, include_trade: boolean)
 		local range_d2 = self.range_d2
-		local r = self.R.warship_range()
+		local r = self.R.warship_range(u.level)
 		local r2 = r * r
 		local pr = Rules.WARSHIP_PATROL_FULL / self.R.K_LIN
 		local reachable = -1
@@ -550,7 +641,11 @@ function SimWarships.install(C)
 		for k = 1, nn do
 			local idx = near[k]
 			local v = list[idx]
-			if v.dead or v == u or v.owner == u.owner or self:allied(v.owner, u.owner) or shelled[v.uid] then
+			if v.dead or v == u or v.owner == u.owner or shelled[v.uid] then
+				continue
+			end
+			local owner_allied = self:allied(v.owner, u.owner)
+			if owner_allied and not (v.kind == U_TRADE and include_trade and self:_can_pirate_ally_trade(u, v)) then
 				continue
 			end
 			local pri = 0
@@ -586,11 +681,58 @@ function SimWarships.install(C)
 					continue
 				end
 				local dst = self.structs[v.dst_sid]
-				if dst ~= nil and (dst.owner == u.owner or self:allied(dst.owner, u.owner)) then
+				if dst ~= nil and dst.owner == u.owner then
 					continue
 				end
 				if range_d2(u.patrol, vt) > pr * pr then
 					continue
+				end
+				local ally_trade = owner_allied or (dst ~= nil and self:allied(dst.owner, u.owner))
+				if ally_trade then
+					if not self:_can_pirate_ally_trade(u, v) then
+						continue
+					end
+					local pok = u.pirate_ok
+					if pok == nil or not pok[v.uid] then
+						if self.rng:randf() < Rules.warship_ally_pirate_chance(u.level) then
+							if pok == nil then
+								pok = {}
+								u.pirate_ok = pok
+								u.pirate_n = 0
+							end
+							pok[v.uid] = true
+							u.pirate_n = (u.pirate_n or 0) + 1
+							if u.pirate_n > 64 then
+								local units = self.units
+								for pk in pok do
+									if units[pk] == nil then
+										pok[pk] = nil
+										u.pirate_n -= 1
+									end
+								end
+							end
+						else
+							local sh = u.shelled
+							if sh == nil then
+								sh = {}
+								u.shelled = sh
+								u.shelled_n = 0
+								shelled = sh
+							end
+							sh[v.uid] = true
+							u.shelled_n += 1
+							if u.shelled_n > 64 then
+								local units = self.units
+								for sk in sh do
+									if units[sk] == nil then
+										sh[sk] = nil
+										u.shelled_n -= 1
+									end
+								end
+							end
+							continue
+						end
+					end
 				end
 			end
 			if best == nil or pri < bp or (pri == bp and d < bd) then
@@ -641,7 +783,7 @@ function SimWarships.install(C)
 		if tgt.kind ~= U_TRANSPORT then
 			u.last_shot = tick
 		end
-		self:_fire(0, u.uid, u.owner, pos, tgt, u.vet)
+		self:_fire(0, u.uid, u.owner, pos, tgt, u.vet, u.level or 1)
 		if tgt.kind ~= U_WARSHIP then
 			local shelled = u.shelled
 			if shelled == nil then
@@ -666,7 +808,7 @@ function SimWarships.install(C)
 		end
 	end
 
-	function C:_fire(kind: number, shooter: number, owner_id: number, from: number, tgt, vet: number)
+	function C:_fire(kind: number, shooter: number, owner_id: number, from: number, tgt, vet: number, level: number?)
 		local range_d2 = self.range_d2
 		local tick = self.tick
 		local s = Shell.new()
@@ -679,7 +821,7 @@ function SimWarships.install(C)
 		s.from_tile = from
 		s.fire_tick = tick
 		s.impact_tick = tick + self.R.shell_flight_ticks(math.sqrt(range_d2(from, self:unit_tile(tgt))))
-		s.damage = Rules.shell_damage(self.rng:randi_range(1, 5), vet)
+		s.damage = Rules.shell_damage(self.rng:randi_range(1, 5), vet, level or 1)
 		table.insert(self.shells, s)
 		self:ev({ Ev.SHELL, s.id, kind, shooter, from, tgt.uid, tick, s.impact_tick, s.damage })
 	end
@@ -774,7 +916,7 @@ function SimWarships.install(C)
 			return
 		end
 		w.vet += 1
-		w.max_hp = Rules.warship_max_hp(w.vet)
+		w.max_hp = Rules.warship_max_hp(w.vet, w.level or 1)
 		self:_mark_hp(w.uid)
 		self:ev({ Ev.UNIT_VET, w.uid, w.vet })
 	end
@@ -800,7 +942,7 @@ function SimWarships.install(C)
 			u.hunt_uid = tgt.uid
 			u.hunt_path_tick = tick
 			u.target_tile = -2
-			self:_set_course(u, tp, self.R.WARSHIP_HUNT_TPT_X100)
+			self:_set_course(u, tp, self.R.warship_tpt(u.level, true))
 		end
 	end
 
@@ -815,21 +957,38 @@ function SimWarships.install(C)
 		local sailed = v.traveled + math.clamp((tick - v.start_tick) * 100 // tpt, 0, math.max(#v.path - 1, 0))
 		self:remove_unit(v, Defs.DEL_CAPTURED)
 		self:_vet_progress(u, Rules.WARSHIP_VET_TRANSPORTS)
+		local allied_intercept = self:allied(victim, u.owner)
 		local last = self._capture_msg_tick[victim]
 		if tick - (if last == nil then -1000 else last) > 150 then
 			self._capture_msg_tick[victim] = tick
-			self:msg(
-				victim,
-				Defs.MSG_BAD,
-				string.format("%s's warships are capturing your trade ships", self.o_name[u.owner])
-			)
+			if allied_intercept then
+				self:msg(
+					victim,
+					Defs.MSG_INFO,
+					string.format("%s's Lv.%d warship intercepted your trade cargo", self.o_name[u.owner], u.level or 1)
+				)
+			else
+				self:msg(
+					victim,
+					Defs.MSG_BAD,
+					string.format("%s's warships are capturing your trade ships", self.o_name[u.owner])
+				)
+			end
 		end
-		self:msg(
-			u.owner,
-			Defs.MSG_GOOD,
-			string.format("Your warship captured a trade ship from %s", self.o_name[victim])
-		)
-		self:_on_trade_captured(victim, u.owner, vpos)
+		if allied_intercept then
+			self:msg(
+				u.owner,
+				Defs.MSG_GOOD,
+				string.format("Your Lv.%d warship intercepted allied cargo from %s", u.level or 1, self.o_name[victim])
+			)
+		else
+			self:msg(
+				u.owner,
+				Defs.MSG_GOOD,
+				string.format("Your warship captured a trade ship from %s", self.o_name[victim])
+			)
+			self:_on_trade_captured(victim, u.owner, vpos)
+		end
 		local best = nil
 		local bd = 0.0
 		local nav = self.nav
@@ -862,6 +1021,7 @@ function SimWarships.install(C)
 		w.dst_sid = best.sid
 		w.body = v.body
 		w.orig_owner = orig
+		w.pirated_ally = allied_intercept or v.pirated_ally == true
 		w.traveled = sailed
 		w.end_tick = tick + ((#path - 1) * w.tpt + 99) // 100
 		self:add_unit(w)
@@ -937,7 +1097,7 @@ function SimWarships.install(C)
 			return true
 		end
 		if u.target_tile ~= port.water or self.tick >= u.end_tick then
-			if self:_set_course(u, port.water, self.R.WARSHIP_TPT_X100) then
+			if self:_set_course(u, port.water, self.R.warship_tpt(u.level, false)) then
 				u.target_tile = port.water
 			else
 				local alt = self:_nearest_port(u, pos, true, u)
@@ -1069,7 +1229,7 @@ function SimWarships.install(C)
 				continue
 			end
 			self._post_last[s.sid] = tick
-			self:_fire(1, s.sid, s.owner, s.tile, best, 0)
+			self:_fire(1, s.sid, s.owner, s.tile, best, 0, 1)
 			if best.kind == U_TRANSPORT then
 				self._post_shelled[s.sid * 1048576 + best.uid] = true
 			end

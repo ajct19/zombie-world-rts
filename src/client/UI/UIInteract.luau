@@ -686,20 +686,25 @@ end
 function UIInteract._send_build(self: any, kind: string, tile: number, pl: { [string]: any }, pos: Vector2)
 	local ctx = self.ctx
 	local av = ctx.rules:availability(kind)
-	ctx:send({ type = "build", kind = kind, tile = tile })
+	local cost = if pl.upgrade and tonumber(pl.cost) then tonumber(pl.cost) :: number else av.cost
+	if kind == "warship" and pl.upgrade and (tonumber(pl.uid) or 0) > 0 then
+		ctx:send({ type = "upgrade_warship", uid = tonumber(pl.uid) })
+	else
+		ctx:send({ type = "build", kind = kind, tile = tile })
+	end
 	if kind == "city" and ctx.coach ~= nil then
 		ctx.coach:complete("city")
 	end
 	local title = ctx.rules:title_of(kind)
 	if pl.upgrade then
 		self:_float(
-			I18n.t("ui_upgrade_fmt", title, tonumber(pl.level) or 2, T().fmt_cost(av.cost)),
+			I18n.t("ui_upgrade_fmt", title, tonumber(pl.level) or 2, T().fmt_cost(cost)),
 			kind,
 			T().GOLD,
 			pos
 		)
 	else
-		self:_float(string.format("%s  ·  %s", title, T().fmt_cost(av.cost)), kind, T().GOLD, pos)
+		self:_float(string.format("%s  ·  %s", title, T().fmt_cost(cost)), kind, T().GOLD, pos)
 	end
 end
 
@@ -763,7 +768,8 @@ function UIInteract._ghost_caption(self: any, kind: string, pl: { [string]: any 
 		local r = pl.reason
 		return if r ~= nil and r ~= "" then tostring(r) else I18n.t("place_invalid")
 	end
-	local cost = T().fmt_cost(ctx.rules:availability(kind).cost)
+	local raw_cost = if pl.upgrade and tonumber(pl.cost) then tonumber(pl.cost) :: number else ctx.rules:availability(kind).cost
+	local cost = T().fmt_cost(raw_cost)
 	if pl.upgrade then
 		return I18n.t("ui_upgrade_fmt", ctx.rules:short_of(kind), tonumber(pl.level) or 2, cost)
 	end
@@ -875,7 +881,8 @@ function UIInteract.unit_at(self: any, pos: Vector2, radius: number?): number
 		if u.kind ~= Defs.U_WARSHIP or u.path == nil or #u.path == 0 then
 			continue
 		end
-		local p = ctx:tile_screen_pos(u.path[1])
+		local ut = if type(s.unit_tile) == "function" then s:unit_tile(u) else u.path[1]
+		local p = ctx:tile_screen_pos(if ut >= 0 then ut else u.path[1])
 		if p.X < 0.0 then
 			continue
 		end
@@ -1435,8 +1442,9 @@ function UIInteract._aim_spec(self: any, tile: number): { [string]: any }
 	if upgrade then
 		spec.title = I18n.t("ui_title_upgrade", title, tonumber(pl.level) or 2)
 	end
+	local shown_cost = if pl.upgrade and tonumber(pl.cost) then tonumber(pl.cost) :: number else av.cost
 	local rows = {
-		{ I18n.t("tt_cost"), if av.cost > 0 then I18n.t("tt_gold_fmt", Th.fmt_cost(av.cost)) else I18n.t("free"), Th.GOLD },
+		{ I18n.t("tt_cost"), if shown_cost > 0 then I18n.t("tt_gold_fmt", Th.fmt_cost(shown_cost)) else I18n.t("free"), Th.GOLD },
 	}
 	if is_antidote then
 		table.insert(rows, { I18n.t("tt_effect"), I18n.t("tt_antidote_fx"), Th.CYAN })

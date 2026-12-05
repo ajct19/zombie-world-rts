@@ -1081,6 +1081,8 @@ function Sim._apply_intent(self: any, id: number, it: { [string]: any })
 		self:retreat(id, _int(it, "attack_id", 0))
 	elseif kind == "move_warship" then
 		self:move_warship(id, _int(it, "uid", 0), tile)
+	elseif kind == "upgrade_warship" then
+		self:upgrade_warship(id, _int(it, "uid", 0))
 	elseif kind == "ally_request" then
 		self:ally_request(id, _int(it, "target", 0))
 	elseif kind == "ally_reply" then

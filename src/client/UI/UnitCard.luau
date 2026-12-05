@@ -41,6 +41,8 @@ function UnitCard.new(c: any)
 	self.is_open = false
 	self.own = false
 	self._accum = 0.0
+	self._last_lv = 0
+	self._last_upg_vis = false
 	--- Destination marker after a move order: tile and seconds left.
 	self._dest_tile = -1
 	self._dest_t = 0.0
@@ -65,6 +67,7 @@ function UnitCard.new(c: any)
 	self._icon.size_flags_vertical = W.SHRINK_CENTER
 	head:add_child(self._icon)
 	self._title = UITheme.label(I18n.t("uc_title"), 14, 700)
+	self._title:set_min_size(Vector2.new(124, 0))
 	self._title.size_flags_vertical = W.SHRINK_CENTER
 	head:add_child(self._title)
 	self._sw = UITheme.swatch(UITheme.TEXT, 9.0, 2)
@@ -117,9 +120,39 @@ function UnitCard.new(c: any)
 	v:add_child(self._next_l)
 	self._state_l = UITheme.label("", 12, 600, UITheme.TEXT_2)
 	v:add_child(self._state_l)
+	self._perk_l = UITheme.label("", 11, 600, UITheme.TEXT_2)
+	self._perk_l:set_autowrap(true)
+	self._perk_l:set_min_size(Vector2.new(240, 0))
+	v:add_child(self._perk_l)
+	local upg_btn = UITheme.button("", "AccentButton", nil, 34.0)
+	upg_btn.name = "WarshipUpgrade"
+	upg_btn.gui.Name = "WarshipUpgrade"
+	upg_btn:set_min_size(Vector2.new(240, 34))
+	upg_btn.size_flags_horizontal = W.EXPAND_FILL
+	upg_btn:add_theme_font_size_override("font_size", 12)
+	upg_btn.pressed:Connect(function()
+		local st = self.ctx.state
+		local u = if st ~= nil then st.units[self.uid] else nil
+		if u == nil or not self.own then
+			return
+		end
+		local R = UICtx.core("Rules")
+		local lv = math.floor(UnitCard.field(u, "level", 1))
+		local cost = R.warship_upgrade_cost(lv)
+		local me = self.ctx:my()
+		if cost < 0 or me == nil or (me.gold or 0) < cost then
+			self.ctx:sfx("deny", -4.0)
+			return
+		end
+		self.ctx:send({ type = "upgrade_warship", uid = self.uid })
+		self.ctx:sfx("confirm", -4.0)
+	end)
+	upg_btn:set_visible(false)
+	self._upg_btn = upg_btn
+	v:add_child(upg_btn)
 	self._hint = UITheme.label(I18n.t("uc_tap_move"), 12, 600, UITheme.CYAN)
 	v:add_child(self._hint)
-	panel:set_min_size(Vector2.new(240, 0))
+	panel:set_min_size(Vector2.new(264, 0))
 	panel:set_visible(false)
 	self:set_process(true)
 	return self
@@ -168,12 +201,14 @@ function UnitCard.refresh(self)
 	end
 	local R = UICtx.core("Rules")
 	local o = s:get_owner(u.owner)
+	local lv = math.clamp(math.floor(UnitCard.field(u, "level", 1)), 1, R.WARSHIP_MAX_LEVEL or 3)
+	self._title:set_text(I18n.t("uc_title_lv", lv))
 	UITheme.set_swatch_color(self._sw, if o ~= nil then o.color else UITheme.TEXT)
 	self._owner_l:set_text(if self.own then I18n.t("uc_yours") else ctx:owner_name(u.owner))
 	self._sw:set_visible(not self.own)
-	local max_hp = UnitCard.field(u, "max_hp", R.WARSHIP_HP)
+	local max_hp = UnitCard.field(u, "max_hp", R.warship_max_hp(0, lv))
 	if max_hp <= 0.0 then
-		max_hp = R.WARSHIP_HP
+		max_hp = R.warship_max_hp(0, lv)
 	end
 	local hp = UnitCard.field(u, "hp", max_hp)
 	local frac = math.clamp(hp / math.max(max_hp, 1.0), 0.0, 1.0)
@@ -204,7 +239,30 @@ function UnitCard.refresh(self)
 	)
 	self._hint:set_visible(self.own)
 	self._hint:set_text(I18n.t(if ctx.touch then "uc_tap_move" else "uc_click_move"))
-	self._panel:set_accent(if self.own then UITheme.CYAN else UITheme.ORANGE)
+	local zombie_ally_mode = s.game_mode == "zombie"
+		and not (type(s.is_infected) == "function" and s:is_infected(u.owner))
+	local perk_key = string.format("uc_perk_%s_%d", if zombie_ally_mode then "z" else "c", lv)
+	self._perk_l:set_text(I18n.t(perk_key))
+	UITheme.set_font_color(
+		self._perk_l,
+		if lv >= 3 then UITheme.GOLD elseif lv == 2 then UITheme.BLUE else UITheme.TEXT_3
+	)
+	local show_upg = self.own and lv < (R.WARSHIP_MAX_LEVEL or 3)
+	self._upg_btn:set_visible(show_upg)
+	if show_upg then
+		local cost = R.warship_upgrade_cost(lv)
+		local my_o = ctx:my()
+		local gold = if my_o ~= nil then (my_o.gold or 0) else 0
+		local upg_key = string.format("uc_upg_%s_%d", if zombie_ally_mode then "z" else "c", lv + 1)
+		self._upg_btn:set_text(I18n.t(upg_key, UITheme.fmt_cost(cost)))
+		self._upg_btn:set_disabled(cost < 0 or gold < cost)
+	end
+	self._panel:set_accent(if lv >= 3 then UITheme.GOLD elseif self.own then UITheme.CYAN else UITheme.ORANGE)
+	if lv ~= self._last_lv or show_upg ~= self._last_upg_vis then
+		self._last_lv = lv
+		self._last_upg_vis = show_upg
+		self:place()
+	end
 end
 
 --- Bottom-left above the command bar on phones (like the target card), bottom-centre otherwise;
@@ -245,7 +303,8 @@ function UnitCard.ship_screen_pos(self): Vector2
 	if u == nil or u.path == nil or #u.path == 0 then
 		return Vector2.new(-1, -1)
 	end
-	return self.ctx:tile_screen_pos(u.path[1])
+	local t = if type(s.unit_tile) == "function" then s:unit_tile(u) else u.path[1]
+	return self.ctx:tile_screen_pos(if t >= 0 then t else u.path[1])
 end
 
 function UnitCard.panel_rect(self): Rect
