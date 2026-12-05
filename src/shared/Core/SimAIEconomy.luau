@@ -317,23 +317,69 @@ function SimAIEconomy.install(C)
 		return site >= 0 and sim:try_build(id, Defs.STRUCT_NAMES[kind], site) == true
 	end
 
+	function C:_zombie_human_counts(sim): (number, number)
+		local coal_h = 0
+		local inf_h = 0
+		for _, h in sim.humans do
+			if sim.o_bot[h] == 0 and sim.o_alive[h] == 1 and sim.o_left[h] == 0 then
+				if sim:is_infected(h) then
+					inf_h += 1
+				else
+					coal_h += 1
+				end
+			end
+		end
+		return coal_h, inf_h
+	end
+
+	function C:_infected_within_reach(sim, id: number, extra_full: number): boolean
+		for _, p in sim.sc_list do
+			if sim:is_infected(p) and sim.sc_count[p] > 0 then
+				return true
+			end
+		end
+		local anchor = if sim.o_tiles[id] > 0 then sim:centre_tile(id) else sim.o_spawn_tile[id]
+		if anchor < 0 then
+			return false
+		end
+		local r = ((Rules.ANTIDOTE_RANGE_FULL or 350.0) + extra_full) / sim.R.K_LIN
+		local r2 = r * r
+		local range_d2 = sim.range_d2
+		for zid = 1, sim.owner_total do
+			if sim.o_alive[zid] == 1 and sim:is_infected(zid) then
+				local ht = sim.o_hive_tile[zid]
+				if ht >= 0 and range_d2(anchor, ht) <= r2 then
+					return true
+				end
+				if sim.o_tiles[zid] > 0 and range_d2(anchor, sim:centre_tile(zid)) <= r2 then
+					return true
+				end
+			end
+		end
+		return false
+	end
+
 	function C:_consider_build(sim, id: number, age: number)
 		if sim.tick - self.last_build[id] < 20 then
 			return
 		end
-		if sim.o_gold[id] < 100000.0 then
+		local is_zombie_surv = sim.game_mode == "zombie" and not sim:is_infected(id)
+		if sim.o_gold[id] < (if is_zombie_surv then 30000.0 else 100000.0) then
 			return
 		end
 		-- Cities count by level.
 		local cities = sim:struct_levels(id, S_CITY)
 		local threat = self:_defense_threat(sim, id)
+		local z_threat = is_zombie_surv and threat > 0 and sim:is_infected(threat)
+		local def_gap = if z_threat then 250 else E.DEFENSE_GAP
+		local def_chance = if z_threat then (if sim.o_bot[id] == 1 then 0.75 else 0.45) else 0.35
 		-- A defense post against a threatening neighbour comes before the economy.
 		if
-			cities > 0
+			(cities > 0 or z_threat)
 			and threat > 0
 			and sim:struct_count(id, S_DEFENSE) < self:_defense_cap(sim, id)
-			and sim.tick - self.last_defense[id] >= E.DEFENSE_GAP
-			and sim.rng:randf() < 0.35
+			and sim.tick - self.last_defense[id] >= def_gap
+			and sim.rng:randf() < def_chance
 		then
 			if self:_spawn_structure(sim, id, S_DEFENSE, cities, threat) then
 				self.last_build[id] = sim.tick
@@ -341,23 +387,41 @@ function SimAIEconomy.install(C)
 			end
 			return
 		end
-		-- Zombie Plague Coalition bot-commanders: at most 2 AI Antidote Centers after 4:00 (support only), and late Cure Lab support.
+		if sim.o_gold[id] < 100000.0 then
+			return
+		end
+		-- Zombie Plague Coalition bot-commanders: adapt Antidote Centers & Cure Labs to human presence on each side.
 		if sim.game_mode == "zombie" and sim.o_bot[id] == 1 and not sim:is_infected(id) and sim.outbreak_spawned then
-			if age >= 2400 and cities >= 1 and sim:struct_count(id, Defs.S_ANTIDOTE) == 0 and sim.o_gold[id] >= 220000 then
+			local coal_h, inf_h = self:_zombie_human_counts(sim)
+			local bio_age = if coal_h == 0 then 900 elseif inf_h > 0 then 1100 else 1500
+			local max_ai_bios = if coal_h == 0 then 4 else 3
+			local bio_gold = if coal_h == 0 then 135000 elseif inf_h > 0 then 145000 else 160000
+			local near_inf = self:_infected_within_reach(sim, id, if coal_h == 0 then 80 else 50)
+			local need_city = if coal_h == 0
+				then (not near_inf and age < 1300)
+				elseif inf_h > 0 then not near_inf
+				else true
+			local my_bios = sim:struct_levels(id, Defs.S_ANTIDOTE)
+			local want_bio = my_bios == 0
+				and age >= bio_age
+				and (not need_city or cities >= 1)
+				and sim.o_gold[id] >= bio_gold
+				and (near_inf or age >= bio_age + 450)
+			if want_bio then
 				local ai_bios = 0
 				for p = 1, sim.owner_total do
 					if sim.o_alive[p] == 1 and sim.o_bot[p] == 1 and not sim:is_infected(p) then
-						ai_bios += sim:struct_count(p, Defs.S_ANTIDOTE)
+						ai_bios += sim:struct_levels(p, Defs.S_ANTIDOTE)
 					end
 				end
-				if ai_bios < 2 and self:_spawn_structure(sim, id, Defs.S_ANTIDOTE, cities, threat) then
+				if ai_bios < max_ai_bios and self:_spawn_structure(sim, id, Defs.S_ANTIDOTE, cities, threat) then
 					self.last_build[id] = sim.tick
 					return
 				end
 			end
-			local cure_age = if sim.zombie_role == "infected" then 3600 else 5400
-			local max_team_labs = if sim.zombie_role == "infected" then 3 else 1
-			if age >= cure_age and cities >= 2 and sim:struct_count(id, Defs.S_CURELAB) == 0 and sim.o_gold[id] >= 550000 then
+			local cure_age = if coal_h == 0 then 2400 elseif inf_h > 0 then 3300 else 4800
+			local max_team_labs = if coal_h == 0 then 3 elseif inf_h > 0 then 2 else 1
+			if age >= cure_age and cities >= 1 and sim:struct_count(id, Defs.S_CURELAB) == 0 and sim.o_gold[id] >= 470000 then
 				local team_labs = 0
 				for p = 1, sim.owner_total do
 					if sim.o_alive[p] == 1 and not sim:is_infected(p) then
@@ -456,6 +520,84 @@ function SimAIEconomy.install(C)
 		return best
 	end
 
+	function C:_antidote_site(sim, id: number): number
+		local targets = {}
+		for zid = 1, sim.owner_total do
+			if sim.o_alive[zid] == 1 and sim:is_infected(zid) then
+				local ht = sim.o_hive_tile[zid]
+				if ht >= 0 then
+					table.insert(targets, ht)
+				end
+				if sim.sc_count[zid] > 0 and sim.sc_tile[zid] >= 0 then
+					table.insert(targets, sim.sc_tile[zid])
+				elseif ht < 0 and sim.o_tiles[zid] > 0 then
+					local ct = sim:centre_tile(zid)
+					if ct >= 0 then
+						table.insert(targets, ct)
+					end
+				end
+			end
+		end
+		local L = sim.R.LEGACY_LIN
+		if #targets > 0 then
+			local range_d2 = sim.range_d2
+			local best = -1
+			local bd = math.huge
+			local function eval(site: number)
+				if site < 0 then
+					return
+				end
+				local mind = math.huge
+				for _, tg in targets do
+					local d = range_d2(site, tg)
+					if d < mind then
+						mind = d
+					end
+				end
+				if mind < bd then
+					bd = mind
+					best = site
+				end
+			end
+			local bc = sim.bcount[id]
+			if bc > 0 then
+				local step = math.max(1, math.floor(bc / 16))
+				local b = sim.bhead[id]
+				local bnext = sim.bnext
+				local k = 0
+				local checked = 0
+				while b ~= -1 and checked < 16 do
+					if k % step == 0 then
+						checked += 1
+						eval(sim:find_site(id, Defs.S_ANTIDOTE, b, math.ceil(6 * L), 2))
+					end
+					k += 1
+					b = readi32(bnext, b * 4)
+				end
+			end
+			local spread = math.clamp(Defs.trunc(math.sqrt(sim.o_tiles[id]) * 0.5), math.ceil(6 * L), math.ceil(45 * L))
+			local ctr = sim:centre_tile(id)
+			for _ = 1, 12 do
+				eval(sim:find_site(id, Defs.S_ANTIDOTE, ctr, spread, 2))
+			end
+			if best >= 0 then
+				return best
+			end
+		end
+		local spread = math.clamp(Defs.trunc(math.sqrt(sim.o_tiles[id]) * 0.45), math.ceil(6 * L), math.ceil(45 * L))
+		local site = sim:find_site(id, Defs.S_ANTIDOTE, sim:centre_tile(id), spread, 24)
+		if site < 0 then
+			site = sim:find_site(
+				id,
+				Defs.S_ANTIDOTE,
+				if sim.o_spawn_tile[id] >= 0 then sim.o_spawn_tile[id] else sim.bhead[id],
+				spread,
+				12
+			)
+		end
+		return site
+	end
+
 	function C:_pick_site(sim, id: number, kind: number, threat: number): number
 		local tiles = sim.o_tiles[id]
 		if kind == S_PORT then
@@ -464,6 +606,8 @@ function SimAIEconomy.install(C)
 			return self:_factory_site(sim, id)
 		elseif kind == S_DEFENSE then
 			return self:_defense_site(sim, id, threat)
+		elseif kind == Defs.S_ANTIDOTE then
+			return self:_antidote_site(sim, id)
 		elseif kind == S_SAM then
 			local cities = sim:structs_of(id, S_CITY)
 			if #cities > 0 then

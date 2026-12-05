@@ -2002,14 +2002,38 @@ function UIRoot._bind_state(self, s: any)
 			local h_id = tonumber(old_id) or 0
 			local hp_left = tonumber(by_id) or 1
 			local h_name = if h_id > 0 then ctx:owner_name(h_id) else ""
-			self.alert:flash_biohazard(
-				I18n.t("alert_antidote_hit"),
-				I18n.t("alert_antidote_hit_sub", h_name, hp_left),
-				"vaccine",
-				4.2
-			)
-			self:relayout_alert()
-			ctx:sfx("confirm")
+			local is_inf = ctx.rules ~= nil and ctx.rules:is_zombie_infected()
+			if is_inf then
+				if h_id == ctx:me() then
+					self.alert:flash_biohazard(
+						I18n.t("alert_my_hive_frozen"),
+						I18n.t("alert_my_hive_frozen_sub", hp_left),
+						"bio",
+						4.5
+					)
+					self:relayout_alert()
+					self.feed:toast(Defs.MSG_BAD, I18n.t("alert_my_hive_frozen"), "skull")
+					ctx:sfx("nuke_alarm")
+				else
+					self.alert:flash_biohazard(
+						I18n.t("alert_ally_hive_frozen"),
+						I18n.t("alert_ally_hive_frozen_sub", h_name, hp_left),
+						"vaccine",
+						3.8
+					)
+					self:relayout_alert()
+					ctx:sfx("error")
+				end
+			else
+				self.alert:flash_biohazard(
+					I18n.t("alert_antidote_hit"),
+					I18n.t("alert_antidote_hit_sub", h_name, hp_left),
+					"vaccine",
+					4.2
+				)
+				self:relayout_alert()
+				ctx:sfx("confirm")
+			end
 			self.top:refresh()
 			self.board:mark_dirty()
 		elseif ev_kind == "troops_infected" then

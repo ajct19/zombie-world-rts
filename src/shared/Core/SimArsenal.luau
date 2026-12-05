@@ -522,6 +522,7 @@ function SimArsenal.install(C)
 		local cy = (tile - cx) // W
 		local ri = math.ceil(r)
 		local hit_inf: { [number]: boolean } = {}
+		local hive_hit: { [number]: boolean } = {}
 		local shielded_allies: { [number]: boolean } = {}
 		local purged = 0
 		for dy = -ri, ri do
@@ -540,7 +541,9 @@ function SimArsenal.install(C)
 						local o = readi32(owner, t * 4)
 						if o > 0 and self:is_infected(o) then
 							hit_inf[o] = true
-							if self.o_hive_tile[o] ~= t then
+							if self.o_hive_tile[o] == t then
+								hive_hit[o] = true
+							else
 								local nw = 0
 								if id > 0 and self.o_alive[id] == 1 and SimState.touches(self, t, id) then
 									nw = id
@@ -571,6 +574,7 @@ function SimArsenal.install(C)
 					local dy = hy - cy
 					if dx * dx + dy * dy <= hr2 then
 						hit_inf[zid] = true
+						hive_hit[zid] = true
 					end
 				end
 			end
@@ -602,15 +606,15 @@ function SimArsenal.install(C)
 				end
 			end
 			local ht = self.o_hive_tile[zid]
-			if ht >= 0 then
+			self.o_hive_frozen_until[zid] = self.tick + freeze_ticks
+			self._d_hives_dirty = true
+			if ht >= 0 and hive_hit[zid] then
 				local cur_hp = self.o_hive_hp[zid]
 				if cur_hp == nil or cur_hp <= 0 then
 					cur_hp = max_hp
 				end
 				local next_hp = math.max(0, cur_hp - 1)
 				self.o_hive_hp[zid] = next_hp
-				self.o_hive_frozen_until[zid] = self.tick + freeze_ticks
-				self._d_hives_dirty = true
 				if next_hp <= 0 then
 					self:_on_hive_destroyed(zid, id, ht)
 					if self.phase == Defs.PHASE_PLAYING and readi32(owner, ht * 4) == zid then
@@ -624,7 +628,10 @@ function SimArsenal.install(C)
 					end
 				end
 			else
-				self.o_hive_frozen_until[zid] = self.tick + freeze_ticks
+				local cur_hp = if ht >= 0 then (self.o_hive_hp[zid] or max_hp) else 0
+				if self._d_bio_fx ~= nil then
+					table.insert(self._d_bio_fx, { "antidote_hit", if ht >= 0 then ht else tile, zid, cur_hp })
+				end
 			end
 			-- Once a strain's Bio-Hive is gone, an Antidote Drop finishes off tiny remaining spore pockets.
 			if

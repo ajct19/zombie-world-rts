@@ -382,6 +382,10 @@ function SimAI:_think_nation(sim, id: number)
 	if self:_consider_capitulation(sim, id, age) then
 		return
 	end
+	if sim.game_mode == "zombie" and sim.o_bot[id] == 1 and not sim:is_infected(id) and sim.outbreak_spawned then
+		self:_consider_vaccine(sim, id)
+		self:_consider_antidote(sim, id)
+	end
 	local defended = self:_defend(sim, id)
 	local due = self:_attack_due(sim, id)
 	-- Expansion into unclaimed land: everything above expandRatio of max troops.
@@ -416,9 +420,6 @@ function SimAI:_think_nation(sim, id: number)
 	if due then
 		self:_maybe_spawn_warship(sim, id)
 		self:_counter_infestation(sim, id)
-		if sim.game_mode == "zombie" and sim.o_bot[id] == 1 and not sim:is_infected(id) then
-			self:_consider_antidote(sim, id)
-		end
 	end
 	if not warred and sim.sc_neutral == 0 then
 		self:_consider_boat(sim, id, age)
@@ -496,6 +497,9 @@ function SimAI:_defend(sim, id: number): boolean
 			return false
 		end
 		if not sim:vaccine_active(id) and (sim.o_hive_frozen_until[x] or 0) <= sim.tick then
+			if sim.o_bot[id] == 1 then
+				return false
+			end
 			ratio = math.min(ratio, 0.15)
 		end
 	end
@@ -551,7 +555,10 @@ function SimAI:_consider_war(sim, id: number, fill: number, age: number): boolea
 			end
 			local shielded = sim:vaccine_active(id) or (sim.o_hive_frozen_until[p] or 0) > sim.tick
 			if sim.o_bot[id] == 1 then
-				s *= if shielded then 1.5 else 0.12
+				if not shielded then
+					continue
+				end
+				s *= 2.2
 			else
 				local out_age = sim.tick - (sim.outbreak_tick or 0)
 				s *= if shielded then 1.2 elseif out_age < 1200 then 0.12 else 0.20
@@ -612,8 +619,33 @@ function SimAI:_boat_at(sim, id: number, tile: number, ratio: number): boolean
 	return ok
 end
 
+function SimAI:_consider_vaccine(sim, id: number)
+	if sim:vaccine_active(id) or sim:reinforce_wait(id) > 0 then
+		return
+	end
+	local need = false
+	for _, p in sim.sc_list do
+		if sim:is_infected(p) and sim.sc_count[p] > 0 then
+			need = true
+			break
+		end
+	end
+	if not need then
+		for _, a in sim.attacks do
+			if not a.dead and a.target == id and sim:is_infected(a.attacker) then
+				need = true
+				break
+			end
+		end
+	end
+	if need then
+		sim:reinforce(id)
+	end
+end
+
 function SimAI:_consider_antidote(sim, id: number)
-	if sim:struct_count(id, Defs.S_ANTIDOTE) <= 0 or sim.o_gold[id] < 60000 then
+	local sortie_cost = Rules.NUKE_COST[Defs.N_ANTIDOTE] or 25000
+	if sim:struct_count(id, Defs.S_ANTIDOTE) <= 0 or sim.o_gold[id] < sortie_cost then
 		return
 	end
 	local reach = sim.R.launch_range(Defs.N_ANTIDOTE)
@@ -629,21 +661,115 @@ function SimAI:_consider_antidote(sim, id: number)
 	if #centers == 0 then
 		return
 	end
-	-- Coalition AI bots freeze/weaken active Hives (hp >= 2) to support real players, NEVER landing the final killing blow.
+	local dup_r = 24.0 / sim.R.K_LIN
+	local dup_r2 = dup_r * dup_r
+	local function in_flight_near(tile: number): boolean
+		for _, n in sim.nukes do
+			if not n.dead and n.kind == Defs.N_ANTIDOTE and range_d2(n.to_tile, tile) <= dup_r2 then
+				return true
+			end
+		end
+		return false
+	end
+	local function center_reaches(tile: number): boolean
+		for _, ct in centers do
+			if range_d2(ct, tile) <= reach2 then
+				return true
+			end
+		end
+		return false
+	end
+	local coal_h, _ = self:_zombie_human_counts(sim)
+	local age = sim.tick - sim.playing_since
+	local max_hp = Rules.HIVE_MAX_HP or 3
+	-- AI bots respect a 25s thaw breather after each 25s freeze ends so infected players are never perma-locked.
+	local function can_ai_freeze(zid: number): boolean
+		local fu = sim.o_hive_frozen_until[zid] or 0
+		return fu <= 0 or (fu + 250) <= sim.tick
+	end
+	local function min_hp_for(zid: number): number
+		if coal_h == 0 then
+			return if age >= 3000 then 1 else 2
+		elseif sim.o_ai[zid] == 0 then
+			return if age >= 4200 then 1 else 2
+		end
+		return 2
+	end
+	-- Pass 1: Direct strike on unfrozen Bio-Hives within reach.
+	local best_hive = -1
+	local best_hive_s = -1.0
 	for zid = 1, sim.owner_total do
-		if sim.o_alive[zid] == 1 and sim:is_infected(zid) then
+		if sim.o_alive[zid] == 1 and sim:is_infected(zid) and can_ai_freeze(zid) then
 			local ht = sim.o_hive_tile[zid]
-			local hp = sim.o_hive_hp[zid] or (Rules.HIVE_MAX_HP or 3)
-			if ht >= 0 and hp >= 2 and (sim.o_hive_frozen_until[zid] or 0) <= sim.tick then
-				for _, ct in centers do
-					if range_d2(ct, ht) <= reach2 then
-						if sim:launch_nuke(id, "antidote", ht) then
-							return
-						end
-					end
+			local hp = sim.o_hive_hp[zid] or max_hp
+			if ht >= 0 and hp >= min_hp_for(zid) and not in_flight_near(ht) and center_reaches(ht) then
+				local sc = (sim.o_tiles[zid] + 200) * (if sim.o_ai[zid] == 0 then 1.2 else 1.0)
+				if sc > best_hive_s then
+					best_hive_s = sc
+					best_hive = ht
 				end
 			end
 		end
+	end
+	if best_hive >= 0 then
+		if sim:launch_nuke(id, "antidote", best_hive) then
+			return
+		end
+	end
+	-- Pass 2: Suppress unfrozen infected frontlines / Spore beachheads within reach (freezes strain + cuts -35% troops
+	-- without stealing final 1 HP of a Hive before late-game / when human Survivors are playing).
+	local hr = math.max(5.0, (Rules.ANTIDOTE_HIVE_HIT_RADIUS or 20) / sim.R.K_LIN)
+	local hr2 = (hr + 2.0) * (hr + 2.0)
+	local best_front = -1
+	local best_front_s = -1.0
+	local bnext = sim.bnext
+	for zid = 1, sim.owner_total do
+		if
+			sim.o_alive[zid] == 1
+			and sim:is_infected(zid)
+			and can_ai_freeze(zid)
+			and sim.o_tiles[zid] * sim.R.K_AREA >= 60
+		then
+			local ht = sim.o_hive_tile[zid]
+			local hp = sim.o_hive_hp[zid] or max_hp
+			local avoid_core = ht >= 0 and hp < min_hp_for(zid)
+			local cand = -1
+			local direct = false
+			if sim.sc_count[zid] > 0 and sim.sc_tile[zid] >= 0 then
+				local st = sim.sc_tile[zid]
+				if (not avoid_core or range_d2(st, ht) > hr2) and center_reaches(st) and not in_flight_near(st) then
+					cand = st
+					direct = true
+				end
+			end
+			if cand < 0 and sim.bcount[zid] > 0 then
+				local step = math.max(1, math.floor(sim.bcount[zid] / 24))
+				local b = sim.bhead[zid]
+				local k = 0
+				local checked = 0
+				while b ~= -1 and checked < 24 do
+					if k % step == 0 then
+						checked += 1
+						if (not avoid_core or range_d2(b, ht) > hr2) and center_reaches(b) and not in_flight_near(b) then
+							cand = b
+							break
+						end
+					end
+					k += 1
+					b = readi32(bnext, b * 4)
+				end
+			end
+			if cand >= 0 then
+				local sc = (sim.o_tiles[zid] + 150) * (if sim.o_ai[zid] == 0 then 1.2 else 1.0) * (if direct then 2.0 else 1.0)
+				if sc > best_front_s then
+					best_front_s = sc
+					best_front = cand
+				end
+			end
+		end
+	end
+	if best_front >= 0 then
+		sim:launch_nuke(id, "antidote", best_front)
 	end
 end
 
@@ -856,6 +982,14 @@ function SimAI:_consider_boat(sim, id: number, age: number)
 		if o == id or sim:allied(id, o) then
 			continue
 		end
+		if sim.game_mode == "zombie" and o > 0 and sim:is_infected(o) then
+			if sim:zombie_tile_immune_to_troops(o, c) then
+				continue
+			end
+			if sim.o_bot[id] == 1 and not sim:vaccine_active(id) and (sim.o_hive_frozen_until[o] or 0) <= sim.tick then
+				continue
+			end
+		end
 		local s = 0.0
 		if o == 0 then
 			s = 3.0
@@ -908,6 +1042,9 @@ function SimAI:_consider_invasion(sim, id: number, age: number)
 	local rank = self.rank
 	for p = 1, sim.owner_total do
 		if p == id or sim.o_alive[p] == 0 or rank[p] > 8 or sim:allied(id, p) or sim:land_share(p) < 0.04 then
+			continue
+		end
+		if sim.game_mode == "zombie" and sim:is_infected(p) and sim.o_bot[id] == 1 and not sim:vaccine_active(id) and (sim.o_hive_frozen_until[p] or 0) <= sim.tick then
 			continue
 		end
 		if sim.sc_count[p] > 0 or sim.o_coast[p] <= 0 then
@@ -966,6 +1103,9 @@ function SimAI:_consider_mopup(sim, id: number, age: number)
 	local best_s = 0.0
 	for p = 1, sim.owner_total do
 		if p == id or sim.o_alive[p] == 0 or sim.o_tiles[p] <= 0 or sim.o_tiles[p] > small or sim:allied(id, p) then
+			continue
+		end
+		if sim.game_mode == "zombie" and sim:is_infected(p) and sim.o_bot[id] == 1 and not sim:vaccine_active(id) and (sim.o_hive_frozen_until[p] or 0) <= sim.tick then
 			continue
 		end
 		if sim.o_troops[p] > 0.2 * mine or sim.o_coast[p] <= 0 then
