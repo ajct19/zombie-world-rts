@@ -392,6 +392,7 @@ function SimState.install(C: any)
 		self.o_immune_until = filled(MAXO, 0)
 		self.o_hive_tile = filled(MAXO, -1)
 		self.o_hive_hp = filled(MAXO, 0)
+		self.o_hive_max_hp = filled(MAXO, 0)
 		self.o_hive_frozen_until = filled(MAXO, 0)
 		self.o_peak_tiles = filled(MAXO, 0)
 		--- Owners whose conquest (Ev.CONQUEST, Sim._conquest_gold) was already announced.
@@ -1155,6 +1156,9 @@ function SimState.install(C: any)
 	function C.add_bonus_gold(self: any, id: number, amount: number, tile: number?)
 		if id <= 0 or self.o_alive[id] == 0 then
 			return
+		end
+		if self.game_mode == "zombie" then
+			amount *= (Rules.ZOMBIE_TRADE_GOLD_MULT or 0.60)
 		end
 		self.o_gold[id] += amount
 		self.o_bonus_acc[id] += amount

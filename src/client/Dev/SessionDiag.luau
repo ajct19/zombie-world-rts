@@ -2588,6 +2588,20 @@ function Diag.start(Main: any)
 					open = ui.target_card.is_open,
 					bio_hint = if ui.target_card._bio_hint ~= nil then ui.target_card._bio_hint.text else "",
 				})
+			elseif sub == "sleeper" then
+				local sim = session:local_sim()
+				if sim == nil then
+					return "no sim"
+				end
+				sim:_trigger_sleeper_event()
+				return "sleeper_triggered"
+			elseif sub == "omega_preview" then
+				local ui = Main.ui
+				if ui == nil or st == nil then
+					return "no ui"
+				end
+				ui:show_omega_prompt((st.tick or 0) + 150)
+				return "omega_preview_shown"
 			elseif sub == "reset_cd" then
 				local sim = session:local_sim()
 				local me = if st ~= nil then (st.local_owner or 0) else 0
@@ -2813,6 +2827,18 @@ function Diag.start(Main: any)
 					cure_pct = (st ~= nil and st.cure_pct) or 0,
 					bunker_cost = (ui ~= nil and ui.ctx ~= nil and ui.ctx.rules ~= nil and ui.ctx.rules:cost("defense")) or -1,
 					active_hives = if st ~= nil and type(st.active_hive_count) == "function" then st:active_hive_count() else 0,
+					boss_hives = (function()
+						local bn = 0
+						if st ~= nil and type(st.hive_info) == "table" then
+							for _, hi in st.hive_info do
+								if (hi.max_hp or 0) >= 5 then
+									bn += 1
+								end
+							end
+						end
+						return bn
+					end)(),
+					omega_vis = (ui ~= nil and ui._omega_card ~= nil and ui._omega_card.visible == true) or false,
 					hive_btn_text = (ui ~= nil and ui.top ~= nil and ui.top._hive_btn ~= nil and ui.top._hive_btn.text) or "",
 					reinforce_btn_text = (
 						ui ~= nil

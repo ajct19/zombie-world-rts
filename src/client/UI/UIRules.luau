@@ -122,7 +122,7 @@ UIRules.BLURBS = {
 	slug = "A slug that takes a level off every structure it hits. Nothing intercepts it.",
 	reinforce = "Brings a fifth of your troop cap at once. Ready again every {rein_s} s.",
 	biolab = "Dispatches Antidote transports anywhere within {anti_r} tiles. Reloads in {anti_s} s (+1 slot per upgrade).",
-	curelab = "Passively synthesizes the Global Cure (+{cure_rate}%/min; 100% wins the match for the Coalition). Guard it from the Horde!",
+	curelab = "Instantly injects +4% Global Cure per build/upgrade and synthesizes up to +39%/min (100% wins for Coalition). Guard it during Swarm Frenzy at 70%!",
 	antidote = "Flies from a ready Antidote Center ({anti_r}-tile reach): purges infected land, cuts -35% Horde troops, freezes ☣ Bio-Hives 25s & deals 1/3 Hive HP.",
 }
 

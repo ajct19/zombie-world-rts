@@ -585,8 +585,11 @@ function SimArsenal.install(C)
 		end
 		table.sort(hit_order)
 		local dmg_keep = 1.0 - (Rules.ANTIDOTE_TROOP_DAMAGE_SHARE or 0.35)
+		local boss_dmg_keep = 1.0 - (Rules.BOSS_ANTIDOTE_TROOP_DAMAGE_SHARE or 0.22)
 		local freeze_ticks = Rules.ANTIDOTE_FREEZE_TICKS or 250
+		local boss_freeze_ticks = Rules.BOSS_ANTIDOTE_FREEZE_TICKS or 120
 		local max_hp = Rules.HIVE_MAX_HP or 3
+		local boss_hp = Rules.BOSS_HIVE_MAX_HP or 5
 		for _, zid in hit_order do
 			if self.phase ~= Defs.PHASE_PLAYING then
 				break
@@ -594,24 +597,30 @@ function SimArsenal.install(C)
 			if self.o_alive[zid] == 0 then
 				continue
 			end
-			self.o_troops[zid] = math.floor(self.o_troops[zid] * dmg_keep)
+			local z_max = if self.o_hive_max_hp ~= nil and (self.o_hive_max_hp[zid] or 0) > 0
+				then self.o_hive_max_hp[zid]
+				else max_hp
+			local is_boss = z_max >= boss_hp
+			local z_keep = if is_boss then boss_dmg_keep else dmg_keep
+			local z_freeze = if is_boss then boss_freeze_ticks else freeze_ticks
+			self.o_troops[zid] = math.floor(self.o_troops[zid] * z_keep)
 			for _, a in self.attacks do
 				if not a.dead and a.attacker == zid then
-					a.troops = math.floor(a.troops * dmg_keep)
+					a.troops = math.floor(a.troops * z_keep)
 				end
 			end
 			for _, u in self.unit_list do
 				if not u.dead and u.owner == zid and u.kind == U_TRANSPORT then
-					u.troops = math.floor(u.troops * dmg_keep)
+					u.troops = math.floor(u.troops * z_keep)
 				end
 			end
 			local ht = self.o_hive_tile[zid]
-			self.o_hive_frozen_until[zid] = self.tick + freeze_ticks
+			self.o_hive_frozen_until[zid] = self.tick + z_freeze
 			self._d_hives_dirty = true
 			if ht >= 0 and hive_hit[zid] then
 				local cur_hp = self.o_hive_hp[zid]
 				if cur_hp == nil or cur_hp <= 0 then
-					cur_hp = max_hp
+					cur_hp = z_max
 				end
 				local next_hp = math.max(0, cur_hp - 1)
 				self.o_hive_hp[zid] = next_hp
@@ -628,7 +637,7 @@ function SimArsenal.install(C)
 					end
 				end
 			else
-				local cur_hp = if ht >= 0 then (self.o_hive_hp[zid] or max_hp) else 0
+				local cur_hp = if ht >= 0 then (self.o_hive_hp[zid] or z_max) else 0
 				if self._d_bio_fx ~= nil then
 					table.insert(self._d_bio_fx, { "antidote_hit", if ht >= 0 then ht else tile, zid, cur_hp })
 				end

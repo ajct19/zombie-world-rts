@@ -124,6 +124,7 @@ function SimAI.new()
 	self.aggression = {} :: { [number]: number }
 	self.naval = {} :: { [number]: number }
 	self.last_boat = {} :: { [number]: number }
+	self.last_spore = {} :: { [number]: number }
 	self.last_nuke = {} :: { [number]: number }
 	self.last_ally_ask = {} :: { [number]: number }
 	-- Tick until which AIs will not pick this owner as a nuke target.
@@ -162,6 +163,7 @@ function SimAI:setup(sim)
 	self.aggression = filled(m, 0.0)
 	self.naval = filled(m, 0.0)
 	self.last_boat = filled(m, 0)
+	self.last_spore = filled(m, 0)
 	self.last_nuke = filled(m, -100000)
 	self.last_ally_ask = filled(m, 0)
 	self.nuke_cool = filled(m, 0)
@@ -269,7 +271,7 @@ function SimAI:tick(sim)
 			end
 			continue
 		end
-		if o_kind[id] == KIND_ZOMBIE then
+		if sim:is_infected(id) then
 			if next_think[id] <= t then
 				next_think[id] = t + 8 + rng:randi_range(0, 3)
 				self:_think_zombie(sim, id)
@@ -687,11 +689,18 @@ function SimAI:_consider_antidote(sim, id: number)
 		local fu = sim.o_hive_frozen_until[zid] or 0
 		return fu <= 0 or (fu + 250) <= sim.tick
 	end
+	local active_hives = 0
+	for zid = 1, sim.owner_total do
+		if sim.o_alive[zid] == 1 and sim:is_infected(zid) and sim.o_hive_tile[zid] >= 0 then
+			active_hives += 1
+		end
+	end
 	local function min_hp_for(zid: number): number
-		if coal_h == 0 then
-			return if age >= 3000 then 1 else 2
-		elseif sim.o_ai[zid] == 0 then
-			return if age >= 4200 then 1 else 2
+		if sim.o_ai[zid] == 0 then
+			return if age >= 3600 then 1 else 2
+		end
+		if coal_h == 0 or age >= 2400 or sim.o_tiles[zid] * sim.R.K_AREA <= 260 or active_hives >= 4 then
+			return 1
 		end
 		return 2
 	end
@@ -782,6 +791,100 @@ function SimAI:register_zombie(sim, id: number)
 	self.expand_r[id] = 0.05
 	self.attack_rate[id] = 8
 	self.last_boat[id] = sim.tick
+	self.last_spore[id] = sim.tick - 120 + sim.rng:randi_range(0, 220)
+end
+
+function SimAI:_consider_zombie_spore(sim, id: number, no_targets: boolean)
+	if (sim.o_hive_frozen_until[id] or 0) > sim.tick or sim.map.land_count <= 0 then
+		return
+	end
+	local frenzy = (sim.cure_pct or 0) >= (Rules.CURE_FRENZY_PCT or 70)
+	local is_boss = (sim.o_hive_max_hp ~= nil and (sim.o_hive_max_hp[id] or 0) >= (Rules.BOSS_HIVE_MAX_HP or 5))
+	local cd = if frenzy or is_boss
+		then (Rules.ZOMBIE_AI_SPORE_FRENZY_CD_TICKS or 300)
+		else (Rules.ZOMBIE_AI_SPORE_CD_TICKS or 520)
+	if sim.tick - (self.last_spore[id] or 0) < cd then
+		return
+	end
+	local boxed = no_targets or (sim.o_tiles[id] * sim.R.K_AREA <= 420)
+	if not (frenzy or is_boss or boxed) then
+		return
+	end
+	local rng = sim.rng
+	local owner = sim.owner
+	local def_cover = sim.def_cover
+	local W, H = sim.W, sim.H
+	local K_LIN = sim.R.K_LIN
+	local pick = -1
+	-- In Swarm Frenzy (or 50% of Boss casts), drop spores right outside an active Cure Research Lab!
+	if frenzy or (is_boss and rng:randi() % 2 == 0) then
+		local labs = {}
+		for _, s in sim.struct_list do
+			if not s.dead and s.active and s.kind == Defs.S_CURELAB and sim.o_alive[s.owner] == 1 and not sim:is_infected(s.owner) then
+				table.insert(labs, s.tile)
+			end
+		end
+		if #labs > 0 then
+			local lt = labs[(rng:randi() % #labs) + 1]
+			local lx, ly = lt % W, lt // W
+			local r_min = 18.0 / K_LIN
+			local r_max = 55.0 / K_LIN
+			for _ = 1, 24 do
+				local ang = rng:randf() * 6.2831853
+				local rad = r_min + (r_max - r_min) * rng:randf()
+				local x = math.clamp(math.floor(lx + math.cos(ang) * rad + 0.5), 0, W - 1)
+				local y = math.clamp(math.floor(ly + math.sin(ang) * rad + 0.5), 0, H - 1)
+				local c = y * W + x
+				if not sim:claimable(c) then
+					continue
+				end
+				local o = readi32(owner, c * 4)
+				if o == 0 or (not sim:is_infected(o) and not sim:shielded(o)) then
+					pick = c
+					break
+				end
+			end
+		end
+	end
+	-- Otherwise leapfrog quarantine bunkers into rear neutral/enemy land within 42..165 tiles of the Hive.
+	if pick < 0 then
+		local anchor = sim.o_hive_tile[id]
+		if anchor == nil or anchor < 0 then
+			anchor = if sim.o_tiles[id] > 0 then sim:centre_tile(id) else sim.o_spawn_tile[id]
+		end
+		if anchor >= 0 then
+			local ax, ay = anchor % W, anchor // W
+			local r_min = 42.0 / K_LIN
+			local r_max = 165.0 / K_LIN
+			local fallback = -1
+			for _ = 1, 32 do
+				local ang = rng:randf() * 6.2831853
+				local rad = r_min + (r_max - r_min) * rng:randf()
+				local x = math.clamp(math.floor(ax + math.cos(ang) * rad + 0.5), 0, W - 1)
+				local y = math.clamp(math.floor(ay + math.sin(ang) * rad + 0.5), 0, H - 1)
+				local c = y * W + x
+				if not sim:claimable(c) then
+					continue
+				end
+				local o = readi32(owner, c * 4)
+				if o ~= 0 and (sim:is_infected(o) or sim:shielded(o)) then
+					continue
+				end
+				if readu8(def_cover, c) == 0 then
+					pick = c
+					break
+				elseif fallback < 0 then
+					fallback = c
+				end
+			end
+			if pick < 0 then
+				pick = fallback
+			end
+		end
+	end
+	if pick >= 0 and sim:spore_drop(id, pick) then
+		self.last_spore[id] = sim.tick
+	end
 end
 
 function SimAI:_think_zombie(sim, id: number)
@@ -866,6 +969,7 @@ function SimAI:_think_zombie(sim, id: number)
 			sim:intent_attack_troops(id, sim.sc_fallout_tile, send_f)
 		end
 	end
+	self:_consider_zombie_spore(sim, id, cap_targets == 0 and sim.sc_neutral_tile < 0)
 	if
 		sim.o_coast[id] > 0
 		and sim.o_boats[id] < Rules.max_boats(sim.o_tiles[id])
@@ -1153,7 +1257,8 @@ function SimAI:_consider_nuke(sim, id: number, age: number)
 	local nuke_cool = self.nuke_cool
 	local LA = sim.R.LEGACY_AREA
 	for _, p in sim.sc_list do
-		if sim:allied(id, p) or sim.o_kind[p] == KIND_TRIBE or sim.o_tiles[p] < 400 * LA or nuke_cool[p] > sim.tick then
+		local is_z_hive = sim.game_mode == "zombie" and sim:is_infected(p) and (sim.o_hive_tile[p] or -1) >= 0
+		if sim:allied(id, p) or sim.o_kind[p] == KIND_TRIBE or (not is_z_hive and sim.o_tiles[p] < 400 * LA) or nuke_cool[p] > sim.tick then
 			continue
 		end
 		if
@@ -1229,6 +1334,13 @@ end
 
 function SimAI:_nuke_target(sim, id: number, p: number, kind: number): number
 	local cands = {}
+	if sim.game_mode == "zombie" and sim:is_infected(p) and (sim.o_hive_tile[p] or -1) >= 0 then
+		local ht = sim.o_hive_tile[p]
+		local radius = sim.R.NUKE_RADIUS[kind]
+		if kind == Defs.N_MIRV or self:_blast_safe(sim, id, ht, radius + 2.0 * sim.R.LEGACY_LIN) then
+			return ht
+		end
+	end
 	for _, k in { Defs.S_CITY, Defs.S_SILO, Defs.S_FACTORY, Defs.S_PORT } do
 		if sim:struct_count(p, k) > 0 then
 			for _, s in sim:structs_of(p, k) do

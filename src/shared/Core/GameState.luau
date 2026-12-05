@@ -943,10 +943,12 @@ function GameState.load_snapshot(self: GameState, snap: { [string]: any })
 	for _, row in snap.hives or {} do
 		if type(row) == "table" and tonumber(row[1]) ~= nil and tonumber(row[2]) ~= nil then
 			self.hives[row[1]] = row[2]
+			local mx = tonumber(row[5]) or (Rules.HIVE_MAX_HP or 3)
 			self.hive_info[row[1]] = {
 				tile = row[2],
-				hp = tonumber(row[3]) or (Rules.HIVE_MAX_HP or 2),
+				hp = tonumber(row[3]) or mx,
 				frozen_until = tonumber(row[4]) or 0,
+				max_hp = mx,
 			}
 		end
 	end
@@ -1093,10 +1095,12 @@ function GameState.apply_delta(self: GameState, delta: { [string]: any })
 		for _, row in delta.hives do
 			if type(row) == "table" and tonumber(row[1]) ~= nil and tonumber(row[2]) ~= nil then
 				self.hives[row[1]] = row[2]
+				local mx = tonumber(row[5]) or (Rules.HIVE_MAX_HP or 3)
 				self.hive_info[row[1]] = {
 					tile = row[2],
-					hp = tonumber(row[3]) or (Rules.HIVE_MAX_HP or 2),
+					hp = tonumber(row[3]) or mx,
 					frozen_until = tonumber(row[4]) or 0,
+					max_hp = mx,
 				}
 			end
 		end

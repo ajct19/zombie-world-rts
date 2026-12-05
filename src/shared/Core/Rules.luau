@@ -162,28 +162,43 @@ local function build(K_LIN: number): any
 	Rules.SPORE_DROP_COOLDOWN_TICKS = 400
 	Rules.SPORE_DROP_RADIUS = 10
 	Rules.SPORE_DROP_TROOPS = 14000
+	Rules.ZOMBIE_AI_SPORE_CD_TICKS = 520
+	Rules.ZOMBIE_AI_SPORE_FRENZY_CD_TICKS = 300
 	Rules.ANTIDOTE_RANGE_FULL = 350.0
 	Rules.ANTIDOTE_DROP_COOLDOWN_TICKS = 350
 	Rules.ANTIDOTE_DROP_RADIUS = 14
 	Rules.ANTIDOTE_HIVE_HIT_RADIUS = 20
 	Rules.ANTIDOTE_TROOP_DAMAGE_SHARE = 0.35
+	Rules.BOSS_ANTIDOTE_TROOP_DAMAGE_SHARE = 0.22
 	Rules.ANTIDOTE_FREEZE_TICKS = 250
+	Rules.BOSS_ANTIDOTE_FREEZE_TICKS = 120
 	Rules.HIVE_MAX_HP = 3
-	Rules.CURE_BASE_RATE_PER_SEC = 0.085
-	Rules.CURE_MAX_RATE_PER_SEC = 0.24
+	Rules.BOSS_HIVE_MAX_HP = 5
+	Rules.ATOM_HIVE_DAMAGE = 3
+	Rules.BOSS_HIVE_PURGE_GOLD = 300000
+	Rules.CURE_BASE_RATE_PER_SEC = 0.10
+	Rules.CURE_MAX_RATE_PER_SEC = 0.65
+	Rules.CURE_BUILD_BOOST_PCT = 4.0
 	Rules.CURE_NO_LEECH_PCT = 33
-	Rules.CURE_NO_WAVES_PCT = 66
+	Rules.CURE_FRENZY_PCT = 70
+	Rules.CURE_NO_WAVES_PCT = 101
+	Rules.ZOMBIE_FRENZY_WAVE_TICKS = 350
+	Rules.ZOMBIE_FRENZY_SURGE_SHARE = 0.35
+	Rules.ZOMBIE_WAVE_MIN_TROOPS = 38000
 	Rules.ZOMBIE_MUTATE_FIRST_TICKS = 900
 	Rules.ZOMBIE_MUTATE_INTERVAL_TICKS = 900
 	Rules.ZOMBIE_MUTATE_MAX = 3
 	Rules.ZOMBIE_WIN_SHARE = 0.80
-	Rules.ZOMBIE_EVO_TICKS = { 1500, 3300, 5400, 7800 }
+	Rules.ZOMBIE_EVO_TICKS = { 1200, 2700, 4500, 6600 }
+	Rules.OMEGA_OFFER_TICKS = 150
+	Rules.ZOMBIE_TRADE_GOLD_MULT = 0.60
+	Rules.ZOMBIE_CONQUER_GOLD_MULT = 0.55
 
 	function Rules.cure_rate_per_sec(active_levels: number): number
 		if active_levels <= 0 then
 			return 0.0
 		end
-		return math.min(Rules.CURE_MAX_RATE_PER_SEC, Rules.CURE_BASE_RATE_PER_SEC * math.sqrt(active_levels))
+		return math.min(Rules.CURE_MAX_RATE_PER_SEC, Rules.CURE_BASE_RATE_PER_SEC * (active_levels ^ 0.68))
 	end
 
 	function Rules.zombie_growth_mult(strain: number): number
@@ -369,7 +384,7 @@ local function build(K_LIN: number): any
 			if game_mode ~= "zombie" then
 				return -1
 			end
-			return math.min(3600000, 450000 * 2 ^ math.min(n, 3))
+			return math.min(5000000, 450000 * 2 ^ math.min(n, 4))
 		end
 		return -1
 	end

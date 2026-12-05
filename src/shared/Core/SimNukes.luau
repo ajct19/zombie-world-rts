@@ -635,29 +635,59 @@ function SimNukes.install(C)
 		local d_flags = self.d_flags
 		local o_tiles = self.o_tiles
 		local rng = self.rng
+		local hive_damaged: { [number]: boolean } = {}
+		local instant_hive_kill = n.kind == N_HYDROGEN or n.kind == Defs.N_MEGA
 		for _, t in tiles do
 			if range_d2(to, t) > inner2 and rng:randi() % 2 == 0 then
 				continue
 			end
 			local o = readi32(owner, t * 4)
+			local keep_hive_tile = false
 			if o ~= 0 then
 				if before[o] == nil then
 					before[o] = o_tiles[o]
 					lost[o] = 0
 					table.insert(order, o)
 				end
-				lost[o] += 1
 				if self.o_hive_tile ~= nil and self.o_hive_tile[o] == t then
-					self:_on_hive_destroyed(o, n.owner, t)
+					if instant_hive_kill then
+						self:_on_hive_destroyed(o, n.owner, t)
+					elseif not hive_damaged[o] then
+						hive_damaged[o] = true
+						local z_max = if self.o_hive_max_hp ~= nil and (self.o_hive_max_hp[o] or 0) > 0
+							then self.o_hive_max_hp[o]
+							else (Rules.HIVE_MAX_HP or 3)
+						local cur_hp = self.o_hive_hp[o]
+						if cur_hp == nil or cur_hp <= 0 then
+							cur_hp = z_max
+						end
+						local dmg = if n.kind == N_WARHEAD then 1 else (Rules.ATOM_HIVE_DAMAGE or 3)
+						local next_hp = math.max(0, cur_hp - dmg)
+						self.o_hive_hp[o] = next_hp
+						if next_hp <= 0 then
+							self:_on_hive_destroyed(o, n.owner, t)
+						else
+							self._d_hives_dirty = true
+							keep_hive_tile = true
+							if self._d_bio_fx ~= nil then
+								table.insert(self._d_bio_fx, { "antidote_hit", t, o, next_hp })
+							end
+						end
+					end
 				end
-				self:set_owner(t, 0)
+				if not keep_hive_tile then
+					lost[o] += 1
+					self:set_owner(t, 0)
+				end
 			end
-			local f = readu8(flags, t)
-			if bit32.band(f, F_FALLOUT) == 0 then
-				f = bit32.bor(f, F_FALLOUT)
-				writeu8(flags, t, f)
-				table.insert(d_flags, t * 256 + f)
-				self.fallout_count += 1
+			if not keep_hive_tile then
+				local f = readu8(flags, t)
+				if bit32.band(f, F_FALLOUT) == 0 then
+					f = bit32.bor(f, F_FALLOUT)
+					writeu8(flags, t, f)
+					table.insert(d_flags, t * 256 + f)
+					self.fallout_count += 1
+				end
 			end
 		end
 		local o_killer = self.o_killer

@@ -467,6 +467,7 @@ function UIRoot._on_lang_changed(self)
 	if self._spec_leave ~= nil then
 		self._spec_leave:set_text(I18n.t("spec_leave"))
 	end
+	self:_refresh_omega_locale()
 	if self.title ~= nil then
 		self.title:set_map_name(UIMaps.name_of(UIMaps.valid(self.ctx:setting("map_id", UIMaps.DEFAULT_ID))))
 	end
@@ -1077,6 +1078,7 @@ function UIRoot._build(self)
 	end
 	hud:add_child(coach)
 	hud:add_child(tutorial)
+	self:_build_omega_prompt(hud)
 	self.float_layer = self:_layer("Floats")
 	root:add_child(self.float_layer)
 	-- touch: the ring closing in around a finger held for the menu
@@ -1473,6 +1475,151 @@ function UIRoot._on_took_over(self, id: number)
 	self:_update_pause()
 	self:_update_input_gate()
 	self:_request_apply()
+end
+
+function UIRoot._build_omega_prompt(self, parent: any)
+	local ctx = self.ctx
+	local T = UITheme
+	local I18n = UICtx.data("I18n")
+	local card = GlassPanel.new(20.0, 14.0, T.R_LG, true, 24)
+	card.name = "OmegaPrompt"
+	card:set_accent(T.BIO_EMERALD)
+	card.z_index = 45
+	local v = T.vbox(10)
+	local title = T.label(I18n.t("omega_title"), 15, 800, T.BIO_EMERALD, 1.0)
+	title.horizontal_alignment = W.ALIGN_CENTER
+	v:add_child(title)
+	local sub = T.label(I18n.t("omega_sub"), 13, 500, T.TEXT_2)
+	sub:set_autowrap(true)
+	sub:set_alignment(W.ALIGN_CENTER)
+	sub:set_min_size(Vector2.new(440, 0))
+	v:add_child(sub)
+	local row = T.hbox(12)
+	row:set_alignment(W.ALIGN_CENTER)
+	local acc_txt = I18n.t("omega_accept")
+	local acc = W.Button.new(acc_txt, "PrimaryButton")
+	acc:set_font_size(13)
+	acc:set_min_size(Vector2.new(math.max(255, T.text_width(acc_txt, 13, 700) + 56), 42))
+	acc:add_theme_stylebox_override("normal", T.flat(T.c(T.BIO_EMERALD, 0.92), 999, T.rgba(1, 1, 1, 0.36), 1, 18.0, 8.0))
+	acc:add_theme_stylebox_override("hover", T.flat(T.rgba(0.28, 0.88, 0.44, 0.98), 999, T.rgba(1, 1, 1, 0.50), 1, 18.0, 8.0))
+	acc:add_theme_stylebox_override("pressed", T.flat(T.rgba(0.14, 0.68, 0.28, 0.96), 999, T.rgba(1, 1, 1, 0.28), 1, 18.0, 8.0))
+	acc:add_theme_color_override("font_color", Color3.fromRGB(10, 22, 14))
+	acc:add_theme_color_override("font_hover_color", Color3.fromRGB(10, 22, 14))
+	acc:add_theme_color_override("font_pressed_color", Color3.fromRGB(10, 22, 14))
+	acc.pressed:Connect(function()
+		self:hide_omega_prompt()
+		ctx:send({ type = "omega_choice", accept = true })
+		ctx:sfx("betrayal")
+	end)
+	row:add_child(acc)
+	local dec_txt = I18n.t("omega_decline_fmt", 15)
+	local dec = W.Button.new(dec_txt, "GlassButton")
+	dec:set_font_size(13)
+	dec:set_min_size(Vector2.new(math.max(215, T.text_width(dec_txt, 13, 700) + 52), 42))
+	dec:add_theme_stylebox_override("normal", T.flat(T.GLASS_RAISED, 999, T.LINE_2, 1, 18.0, 8.0))
+	dec:add_theme_stylebox_override("hover", T.flat(T.FILL_2, 999, T.rgba(1, 1, 1, 0.36), 1, 18.0, 8.0))
+	dec:add_theme_color_override("font_color", T.TEXT)
+	dec.pressed:Connect(function()
+		self:hide_omega_prompt()
+		ctx:send({ type = "omega_choice", accept = false })
+		ctx:sfx("confirm")
+	end)
+	row:add_child(dec)
+	v:add_child(row)
+	card:add_child(v)
+	card:set_visible(false)
+	parent:add_child(card)
+	self._omega_card = card
+	self._omega_title = title
+	self._omega_sub = sub
+	self._omega_acc = acc
+	self._omega_dec = dec
+	self._omega_until = 0
+	self._omega_last_s = -1
+end
+
+function UIRoot._refresh_omega_locale(self)
+	if self._omega_card == nil then
+		return
+	end
+	local I18n = UICtx.data("I18n")
+	self._omega_title:set_text(I18n.t("omega_title"))
+	self._omega_sub:set_text(I18n.t("omega_sub"))
+	local acc_txt = I18n.t("omega_accept")
+	self._omega_acc:set_text(acc_txt)
+	self._omega_acc:set_min_size(Vector2.new(math.max(255, UITheme.text_width(acc_txt, 13, 700) + 56), 42))
+	local rem = math.max(1, self._omega_last_s > 0 and self._omega_last_s or 15)
+	local dec_txt = I18n.t("omega_decline_fmt", rem)
+	self._omega_dec:set_text(dec_txt)
+	self._omega_dec:set_min_size(Vector2.new(math.max(215, UITheme.text_width(dec_txt, 13, 700) + 52), 42))
+end
+
+function UIRoot.show_omega_prompt(self, until_tick: number)
+	if self._omega_card == nil then
+		return
+	end
+	self._omega_until = until_tick
+	self._omega_last_s = -1
+	self:_refresh_omega_locale()
+	self._omega_card:set_visible(true)
+	self:_layout_omega_prompt()
+	self:_update_omega_prompt()
+	UICtx.pop_in(self._omega_card, 0.0, 0.94, 0.25)
+	self.ctx:sfx("betrayal")
+end
+
+function UIRoot.hide_omega_prompt(self)
+	self._omega_until = 0
+	self._omega_last_s = -1
+	if self._omega_card ~= nil and self._omega_card.visible then
+		self._omega_card:set_visible(false)
+	end
+end
+
+function UIRoot._layout_omega_prompt(self)
+	local card = self._omega_card
+	if card == nil or not card.visible then
+		return
+	end
+	local ctx = self.ctx
+	local y = 16.0 + ctx.insets.y
+	if self.top ~= nil and self.top.visible then
+		y = self.top:bottom_edge() + 14.0
+	end
+	if self.alert ~= nil and self.alert.visible then
+		y = math.max(y, self.alert.panel:get_global_rect().Max.Y + 10.0)
+	end
+	local max_w = if ctx.compact then math.max(260.0, ctx.vp.X - 48.0) else 440.0
+	self._omega_sub:set_min_size(Vector2.new(max_w, 0))
+	card.anchor_left, card.anchor_right, card.anchor_top, card.anchor_bottom = 0.5, 0.5, 0.0, 0.0
+	card.grow_horizontal = W.GROW_BOTH
+	card.grow_vertical = W.GROW_END
+	card.offset_left, card.offset_right = 0.0, 0.0
+	card.offset_top, card.offset_bottom = y, y
+	card:reset_size()
+end
+
+function UIRoot._update_omega_prompt(self)
+	local card = self._omega_card
+	if card == nil or not card.visible then
+		return
+	end
+	local st = self.ctx.state
+	if st == nil or self._omega_until <= 0 then
+		self:hide_omega_prompt()
+		return
+	end
+	local left_ticks = self._omega_until - (st.tick or 0)
+	if left_ticks <= 0 then
+		self:hide_omega_prompt()
+		return
+	end
+	local rem_s = math.max(1, math.ceil(left_ticks / Defs.TICK_RATE))
+	if rem_s ~= self._omega_last_s then
+		self._omega_last_s = rem_s
+		local I18n = UICtx.data("I18n")
+		self._omega_dec:set_text(I18n.t("omega_decline_fmt", rem_s))
+	end
 end
 
 function UIRoot._build_spectate_pill(self)
@@ -1888,6 +2035,16 @@ function UIRoot._bind_state(self, s: any)
 	c("owner_eliminated", function(id, killer)
 		adv:on_owner_eliminated(id, killer)
 	end)
+	c("owner_added", function(id)
+		if id == ctx:me() and ctx:in_match() then
+			self.interact:cancel_aim(false)
+			ctx.rules:recount()
+			bar:refresh(false)
+			bar:refresh_buttons()
+			self.top:refresh()
+			self.board:mark_dirty()
+		end
+	end)
 	c("structure_added", function(sid)
 		adv:on_structure_added(sid)
 	end)
@@ -2090,6 +2247,53 @@ function UIRoot._bind_state(self, s: any)
 			self.feed:toast(Defs.MSG_GOOD, I18n.t("alert_cure_100"), "defense")
 			ctx:sfx("confirm")
 			self.top:refresh()
+		elseif ev_kind == "hive_frenzy" then
+			local pct = tonumber(by_id) or 70
+			self.alert:flash_biohazard(I18n.t("alert_frenzy", pct), I18n.t("alert_frenzy_sub"), "bio", 6.0)
+			self:relayout_alert()
+			self.feed:toast(Defs.MSG_ALERT, I18n.t("alert_frenzy", pct), "skull")
+			ctx:sfx("nuke_alarm")
+			self.top:refresh()
+		elseif ev_kind == "cure_boost" then
+			if tonumber(old_id) == ctx:me() then
+				local pct = tonumber(by_id) or 4
+				self.feed:toast(Defs.MSG_GOOD, I18n.t("toast_cure_boost", pct), "defense")
+				ctx:sfx("confirm")
+			end
+			self.top:refresh()
+		elseif ev_kind == "omega_offer" then
+			if tonumber(old_id) == ctx:me() then
+				self:show_omega_prompt(tonumber(by_id) or ((ctx.state and ctx.state.tick or 0) + 150))
+			end
+		elseif ev_kind == "sleeper_betrayal" then
+			local tr_id = tonumber(old_id) or 0
+			self:hide_omega_prompt()
+			if tr_id == ctx:me() then
+				self.alert:flash_biohazard(I18n.t("alert_my_omega"), I18n.t("alert_my_omega_sub"), "bio", 6.0)
+				self.feed:toast(Defs.MSG_ALERT, I18n.t("alert_my_omega"), "skull")
+				self.interact:cancel_aim(false)
+				ctx.rules:recount()
+				self.bar:refresh(false)
+				self.bar:refresh_buttons()
+			else
+				local nm = if tr_id > 0 then ctx:owner_name(tr_id) else ""
+				self.alert:flash_biohazard(I18n.t("alert_sleeper"), I18n.t("alert_sleeper_sub", nm), "bio", 6.0)
+				self.feed:toast(Defs.MSG_ALERT, I18n.t("alert_sleeper_sub", nm), "skull")
+			end
+			self:relayout_alert()
+			ctx:sfx("betrayal")
+			ctx:sfx("nuke_alarm")
+			self.top:refresh()
+			self.board:mark_dirty()
+		elseif ev_kind == "boss_mutation" then
+			local b_id = tonumber(old_id) or 0
+			local nm = if b_id > 0 then ctx:owner_name(b_id) else ""
+			self.alert:flash_biohazard(I18n.t("alert_boss_mutated"), I18n.t("alert_boss_mutated_sub", nm), "bio", 5.5)
+			self:relayout_alert()
+			self.feed:toast(Defs.MSG_ALERT, I18n.t("alert_boss_mutated_sub", nm), "skull")
+			ctx:sfx("nuke_alarm")
+			self.top:refresh()
+			self.board:mark_dirty()
 		elseif ev_kind == "mutation" then
 			local nm = if ctx.state ~= nil then ctx.state:owner_name(owner_id) else ""
 			self.alert:flash_biohazard(I18n.t("alert_mutated"), I18n.t("alert_mutated_sub", nm), "bio", 4.2)
@@ -2186,6 +2390,7 @@ function UIRoot._reset_match(self)
 	self.advisor:reset()
 	ctx:set_paused(false)
 	self.alert:clear()
+	self:hide_omega_prompt()
 	self.interact:cancel_aim(false)
 	self.radial:close(false)
 	self.tooltip:hide_tip()
@@ -2705,6 +2910,7 @@ function UIRoot._layout_alert(self)
 		y = self.spawn:bottom_edge() + 10.0
 	end
 	self.alert:apply_layout(y)
+	self:_layout_omega_prompt()
 end
 
 -- =============================================================================================
@@ -2780,6 +2986,9 @@ function UIRoot._process(self, delta: number)
 	for i = 1, #comps do
 		local e = comps[i]
 		guard(e[2], call_update, e[1], delta)
+	end
+	if self._omega_card ~= nil and self._omega_card.visible then
+		guard("UIRoot omega", self._update_omega_prompt, self)
 	end
 	self._poll += delta
 	if self._poll >= 0.5 then

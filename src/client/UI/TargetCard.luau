@@ -290,7 +290,7 @@ function TargetCard.show_target(self, t: number, k: string, act: any)
 		self._bio_hint:set_visible(show_bio)
 		if show_bio then
 			local hs = if type(s.hive_status) == "function" then s:hive_status(self.owner_id) else nil
-			local max_hp = Rules().HIVE_MAX_HP or 3
+			local max_hp = if hs ~= nil and hs.max_hp ~= nil then hs.max_hp else (Rules().HIVE_MAX_HP or 3)
 			local me_shield = type(s.vaccine_active) == "function" and s:vaccine_active(ctx:me())
 			if hs ~= nil and (hs.frozen_until or 0) > s.tick then
 				local rem = math.max(1, math.ceil((hs.frozen_until - s.tick) / Defs.TICK_RATE))

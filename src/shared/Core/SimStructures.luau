@@ -638,6 +638,19 @@ function SimStructures.install(C)
 			table.insert(s.shots, self.tick)
 			self:ev({ Ev.STRUCT_SHOTS, s.sid, table.clone(s.shots) })
 		end
+		if
+			s.active
+			and self.game_mode == "zombie"
+			and s.kind == Defs.S_CURELAB
+			and self.o_alive[s.owner] == 1
+			and not self:is_infected(s.owner)
+		then
+			local boost = Rules.CURE_BUILD_BOOST_PCT or 4.0
+			if self._d_bio_fx ~= nil then
+				table.insert(self._d_bio_fx, { "cure_boost", s.tile, s.owner, math.floor(boost + 0.5) })
+			end
+			self:_add_cure(boost, s.owner, s.tile)
+		end
 	end
 
 	-- Overridden by SimWarships.
@@ -719,6 +732,17 @@ function SimStructures.install(C)
 			self:_cover(s.tile, 1)
 		elseif k == S_ARTILLERY then
 			self:_battery_ready(s)
+		elseif
+			k == Defs.S_CURELAB
+			and self.game_mode == "zombie"
+			and self.o_alive[s.owner] == 1
+			and not self:is_infected(s.owner)
+		then
+			local boost = (Rules.CURE_BUILD_BOOST_PCT or 4.0) * math.max(1, s.level)
+			if self._d_bio_fx ~= nil then
+				table.insert(self._d_bio_fx, { "cure_boost", s.tile, s.owner, math.floor(boost + 0.5) })
+			end
+			self:_add_cure(boost, s.owner, s.tile)
 		end
 		local t = s.tile
 		if k == S_FACTORY then

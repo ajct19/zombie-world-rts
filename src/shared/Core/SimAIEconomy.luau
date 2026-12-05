@@ -419,18 +419,32 @@ function SimAIEconomy.install(C)
 					return
 				end
 			end
-			local cure_age = if coal_h == 0 then 2400 elseif inf_h > 0 then 3300 else 4800
-			local max_team_labs = if coal_h == 0 then 3 elseif inf_h > 0 then 2 else 1
-			if age >= cure_age and cities >= 1 and sim:struct_count(id, Defs.S_CURELAB) == 0 and sim.o_gold[id] >= 470000 then
-				local team_labs = 0
-				for p = 1, sim.owner_total do
-					if sim.o_alive[p] == 1 and not sim:is_infected(p) then
-						team_labs += sim:struct_count(p, Defs.S_CURELAB)
+			local cure_age = if coal_h == 0 then 2400 elseif inf_h > 0 then 3000 else 3600
+			local max_team_labs = if coal_h == 0 then 3 else 2
+			if age >= cure_age and cities >= 1 and sim.o_gold[id] >= 470000 then
+				local my_labs = sim:struct_count(id, Defs.S_CURELAB)
+				if my_labs == 0 then
+					local team_labs = 0
+					for p = 1, sim.owner_total do
+						if sim.o_alive[p] == 1 and not sim:is_infected(p) then
+							team_labs += sim:struct_count(p, Defs.S_CURELAB)
+						end
 					end
-				end
-				if team_labs < max_team_labs and self:_spawn_structure(sim, id, Defs.S_CURELAB, cities, threat) then
-					self.last_build[id] = sim.tick
-					return
+					if team_labs < max_team_labs and self:_spawn_structure(sim, id, Defs.S_CURELAB, cities, threat) then
+						self.last_build[id] = sim.tick
+						return
+					end
+				elseif sim.o_gold[id] >= 1600000 then
+					-- Rich Coalition bots pour spare millions into upgrading their Cure Lab (+4% instant Cure burst).
+					local lab_cost = Rules.build_cost_kind(Defs.S_CURELAB, sim:cost_count(id, Defs.S_CURELAB), sim.game_mode)
+					if sim.o_gold[id] >= lab_cost then
+						for _, s in sim:structs_of(id, Defs.S_CURELAB) do
+							if s.active and sim:try_build(id, "curelab", s.tile) == true then
+								self.last_build[id] = sim.tick
+								return
+							end
+						end
+					end
 				end
 			end
 		end
