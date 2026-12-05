@@ -429,7 +429,10 @@ function Telemetry.bind(self, st: any)
 				break
 			end
 		end
-		self:_send("over", winner ~= 0 and winner == mm.me, Telemetry.minutes(st), rank)
+		local wt = tonumber(st.winner_team) or 0
+		local my_team = if type(st.team_of) == "function" then st:team_of(mm.me) else 0
+		local won = if wt ~= 0 and my_team ~= 0 then (my_team == wt) else (winner ~= 0 and winner == mm.me)
+		self:_send("over", won, Telemetry.minutes(st), rank)
 	end)
 end
 

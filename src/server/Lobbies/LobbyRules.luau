@@ -479,9 +479,14 @@ function LobbyRules.public_view(l: Lobby, now: number): { [string]: any }
 	}
 end
 
---- Bot players to add at the start so the match has `max` players.
-function LobbyRules.bot_fill(max: number, humans: number): number
-	return math.max(0, max - humans)
+--- Target total Coalition commanders (real humans + filler bots) in a public Zombie Plague match.
+--- Up to `max` (50) real humans can still join, but bots only top up to 5 so 49 AI bots don't flood the map.
+LobbyRules.ZOMBIE_BOT_TARGET = 5
+
+--- Bot players to add at the start so the match has `max` players (or ZOMBIE_BOT_TARGET in Zombie Plague).
+function LobbyRules.bot_fill(max: number, humans: number, mode: string?): number
+	local target = if mode == LobbyRules.MODE_ZOMBIE then math.min(max, LobbyRules.ZOMBIE_BOT_TARGET) else max
+	return math.max(0, target - humans)
 end
 
 --- Sanitises a lobby record read back from a store (anything a client or a stale version could have

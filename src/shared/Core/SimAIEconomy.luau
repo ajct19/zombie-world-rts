@@ -341,10 +341,16 @@ function SimAIEconomy.install(C)
 			end
 			return
 		end
-		-- Zombie Plague Coalition bot-commanders: build an Antidote Center on their continent, and mid/late-game Cure Lab support.
+		-- Zombie Plague Coalition bot-commanders: at most 2 AI Antidote Centers after 4:00 (support only), and late Cure Lab support.
 		if sim.game_mode == "zombie" and sim.o_bot[id] == 1 and not sim:is_infected(id) and sim.outbreak_spawned then
-			if cities >= 1 and sim:struct_count(id, Defs.S_ANTIDOTE) == 0 and sim.o_gold[id] >= 160000 then
-				if self:_spawn_structure(sim, id, Defs.S_ANTIDOTE, cities, threat) then
+			if age >= 2400 and cities >= 1 and sim:struct_count(id, Defs.S_ANTIDOTE) == 0 and sim.o_gold[id] >= 220000 then
+				local ai_bios = 0
+				for p = 1, sim.owner_total do
+					if sim.o_alive[p] == 1 and sim.o_bot[p] == 1 and not sim:is_infected(p) then
+						ai_bios += sim:struct_count(p, Defs.S_ANTIDOTE)
+					end
+				end
+				if ai_bios < 2 and self:_spawn_structure(sim, id, Defs.S_ANTIDOTE, cities, threat) then
 					self.last_build[id] = sim.tick
 					return
 				end

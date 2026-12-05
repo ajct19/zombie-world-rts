@@ -2531,6 +2531,46 @@ function Diag.start(Main: any)
 						z_alive = sim.o_alive[zid],
 						gold_gain = sim.o_gold[me] - pre_gold,
 					})
+				elseif act == "test_reserve_occupied" then
+					if sim == nil or me <= 0 then
+						return "no sim"
+					end
+					-- Pick an AI Nation owner to fill 100% of unclaimed neutral land + wiped zombie land (0 neutral tiles!)
+					local filler = 0
+					for id = 1, sim.owner_total do
+						if sim.o_alive[id] == 1 and sim.o_kind[id] == 0 and not sim:is_infected(id) then
+							filler = id
+							break
+						end
+					end
+					if filler == 0 then
+						return "no filler nation"
+					end
+					local land_list = sim.map.land_list
+					for i = 0, sim.map.land_count - 1 do
+						local c = buffer.readi32(land_list, i * 4)
+						local cur = buffer.readi32(sim.owner, c * 4)
+						if cur == 0 or (cur > 0 and sim:is_infected(cur)) then
+							sim:set_owner(c, filler)
+						end
+					end
+					sim:_process_eliminations()
+					sim:_check_victory()
+					local new_hives, z_tiles_total = 0, 0
+					for id = 1, sim.owner_total do
+						if sim.o_alive[id] == 1 and sim:is_infected(id) then
+							z_tiles_total += sim.o_tiles[id]
+							if sim.o_hive_tile[id] >= 0 then
+								new_hives += 1
+							end
+						end
+					end
+					return HttpService:JSONEncode({
+						phase = sim.phase,
+						reserve_wave = sim._zombie_reinforce_waves,
+						new_hives = new_hives,
+						z_tiles_total = z_tiles_total,
+					})
 				end
 				return "unknown rework " .. tostring(act)
 			elseif sub == "target_bio" then

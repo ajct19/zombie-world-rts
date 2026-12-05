@@ -629,23 +629,15 @@ function SimAI:_consider_antidote(sim, id: number)
 	if #centers == 0 then
 		return
 	end
-	local finish_rich = sim.o_gold[id] >= 150000
+	-- Coalition AI bots freeze/weaken active Hives (hp >= 2) to support real players, NEVER landing the final killing blow.
 	for zid = 1, sim.owner_total do
 		if sim.o_alive[zid] == 1 and sim:is_infected(zid) then
 			local ht = sim.o_hive_tile[zid]
-			local target_t = -1
-			if ht >= 0 and ((sim.o_hive_frozen_until[zid] or 0) <= sim.tick or finish_rich) then
-				target_t = ht
-			elseif ht < 0 and sim.o_tiles[zid] > 0 and finish_rich then
-				local bt = sim.bhead[zid]
-				if bt >= 0 then
-					target_t = bt
-				end
-			end
-			if target_t >= 0 then
+			local hp = sim.o_hive_hp[zid] or (Rules.HIVE_MAX_HP or 3)
+			if ht >= 0 and hp >= 2 and (sim.o_hive_frozen_until[zid] or 0) <= sim.tick then
 				for _, ct in centers do
-					if range_d2(ct, target_t) <= reach2 then
-						if sim:launch_nuke(id, "antidote", target_t) then
+					if range_d2(ct, ht) <= reach2 then
+						if sim:launch_nuke(id, "antidote", ht) then
 							return
 						end
 					end

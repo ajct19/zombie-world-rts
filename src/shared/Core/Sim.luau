@@ -2001,6 +2001,34 @@ function Sim._on_hive_destroyed(self: any, old: number, by: number, tile: number
 	self._force_stats = true
 end
 
+--- Claims a Bio-Hive eruption disk: overwrites neutral land, Tribes, Nations, or filler-bot border
+--- tiles so outbreaks and reserve waves ALWAYS erupt even on 100%-occupied maps (never real humans).
+function Sim._erupt_hive_disk(self: any, id: number, center: number, radius: number)
+	local owner = self.owner
+	local o_kind = self.o_kind
+	local o_bot = self.o_bot
+	local o_hive_tile = self.o_hive_tile
+	if self:claimable(center) then
+		self:set_owner(center, id)
+	end
+	for _, c in self:_spawn_disk(center, radius) do
+		if not self:claimable(c) then
+			continue
+		end
+		local cur = readi32(owner, c * 4)
+		if cur == 0 then
+			self:set_owner(c, id)
+		elseif
+			cur ~= id
+			and not self:is_infected(cur)
+			and not (o_kind[cur] == Defs.KIND_HUMAN and o_bot[cur] == 0)
+			and o_hive_tile[cur] ~= c
+		then
+			self:set_owner(c, id)
+		end
+	end
+end
+
 function Sim._spawn_outbreaks(self: any, count: number)
 	if self.map.land_count <= 0 or count <= 0 then
 		return
@@ -2008,6 +2036,8 @@ function Sim._spawn_outbreaks(self: any, count: number)
 	local N = self.N
 	local rng = self.rng
 	local owner = self.owner
+	local o_kind = self.o_kind
+	local o_bot = self.o_bot
 	local geo_manhattan = self.geo_manhattan
 	local r = self.R.SPAWN_RADIUS
 	local far_d = 25.0 * self.R.LEGACY_LIN
@@ -2016,10 +2046,25 @@ function Sim._spawn_outbreaks(self: any, count: number)
 	local reg_max = 115.0 * self.R.LEGACY_LIN
 	local human_tiles = {}
 	for _, h in self.humans do
-		if self.o_alive[h] == 1 and self.o_spawned[h] == 1 and self.o_spawn_tile[h] >= 0 then
+		if o_bot[h] == 0 and self.o_alive[h] == 1 and self.o_spawned[h] == 1 and self.o_spawn_tile[h] >= 0 then
 			table.insert(human_tiles, self.o_spawn_tile[h])
 		end
 	end
+	if #human_tiles == 0 then
+		for _, h in self.humans do
+			if self.o_alive[h] == 1 and self.o_spawned[h] == 1 and self.o_spawn_tile[h] >= 0 then
+				table.insert(human_tiles, self.o_spawn_tile[h])
+			end
+		end
+	end
+	local avoid_tiles = {}
+	for _, s in self.struct_list do
+		if not s.dead and s.kind == Defs.S_CURELAB then
+			table.insert(avoid_tiles, s.tile)
+		end
+	end
+	local land_list = self.map.land_list
+	local nlt = self.map.land_count
 	local spawned = 0
 	for _ = 1, count do
 		if self.owner_total >= Defs.MAX_OWNERS - 1 then
@@ -2048,6 +2093,14 @@ function Sim._spawn_outbreaks(self: any, count: number)
 						in_region = true
 					end
 				end
+				if not too_close then
+					for _, at in avoid_tiles do
+						if geo_manhattan(at, c) < near_d then
+							too_close = true
+							break
+						end
+					end
+				end
 				if not too_close and in_region and self:_spawn_disk_free(c, hive_r) then
 					pick = c
 					break
@@ -2059,6 +2112,48 @@ function Sim._spawn_outbreaks(self: any, count: number)
 		end
 		if pick < 0 then
 			pick = self:_random_start(0)
+		end
+		-- Pass 3 (Occupied-Map Spore Eruption): when the map has no unclaimed neutral land left
+		-- (crowded lobbies or reserve waves), erupt through Tribes, AI Nations, or bot territory — never real humans.
+		if pick < 0 and nlt > 0 then
+			for try = 1, 600 do
+				local c = readi32(land_list, (rng:randi() % nlt) * 4)
+				if not self:claimable(c) then
+					continue
+				end
+				local cur = readi32(owner, c * 4)
+				if cur > 0 then
+					if self:is_infected(cur) then
+						continue
+					end
+					if o_kind[cur] == Defs.KIND_HUMAN and o_bot[cur] == 0 then
+						continue
+					end
+					if try <= 450 and o_bot[cur] == 1 then
+						continue
+					end
+				end
+				local min_d = if try <= 450 then far_d else near_d
+				local too_close = false
+				for _, ht in human_tiles do
+					if geo_manhattan(ht, c) < min_d then
+						too_close = true
+						break
+					end
+				end
+				if not too_close then
+					for _, at in avoid_tiles do
+						if geo_manhattan(at, c) < near_d then
+							too_close = true
+							break
+						end
+					end
+				end
+				if not too_close then
+					pick = c
+					break
+				end
+			end
 		end
 		if pick < 0 then
 			continue
@@ -2074,16 +2169,20 @@ function Sim._spawn_outbreaks(self: any, count: number)
 		end
 		self.o_team[id] = Defs.TEAM_ZOMBIE
 		self:ev({ Ev.OWNER_ADD, id, name, col, Defs.KIND_ZOMBIE, Defs.TEAM_ZOMBIE })
-		self.o_troops[id] = Rules.START_TROOPS_ZOMBIE
-		self:_spawn_owner(id, pick, hive_r)
+		local wave_mult = 1.0 + 0.40 * (self._zombie_reinforce_waves or 0)
+		self.o_troops[id] = math.floor(Rules.START_TROOPS_ZOMBIE * wave_mult)
+		self:_erupt_hive_disk(id, pick, hive_r)
+		self.o_spawned[id] = 1
+		self.o_spawn_tile[id] = pick
+		self:ev({ Ev.SPAWNED, id, pick })
 		self.o_hive_tile[id] = pick
-		self.o_hive_hp[id] = Rules.HIVE_MAX_HP or 2
+		self.o_hive_hp[id] = Rules.HIVE_MAX_HP or 3
 		self.o_hive_frozen_until[id] = 0
 		self._d_hives_dirty = true
 		table.insert(self._d_bio_fx, { "fx_outbreak", pick, id, 0 })
 		self.o_cap[id] = self.R.max_troops(Defs.KIND_ZOMBIE, self.o_tiles[id], 0, self.difficulty)
 		self.ai:register_zombie(self, id)
-		table.insert(human_tiles, pick)
+		table.insert(avoid_tiles, pick)
 	end
 end
 
@@ -2338,6 +2437,18 @@ function Sim._check_victory(self: any)
 			return
 		end
 		if self.outbreak_spawned and zombie_alive == 0 then
+			-- Atomic reserve-wave check before victory: prevents tick-order race when the last Hive falls on a tick%10 tick.
+			if (self.cure_pct or 0) < 75 and (self._zombie_reinforce_waves or 0) < (Rules.ZOMBIE_RESERVE_WAVES or 3) then
+				self._zombie_reinforce_waves = (self._zombie_reinforce_waves or 0) + 1
+				self:_spawn_outbreaks(3)
+				self._d_hives_dirty = true
+				self._force_stats = true
+				for id2 = 1, self.owner_total do
+					if o_alive[id2] == 1 and self:is_infected(id2) then
+						return
+					end
+				end
+			end
 			local wteam = if self.team_mode and self.team_names[Defs.TEAM_COALITION] ~= nil then Defs.TEAM_COALITION else 0
 			self:_game_over(if best_survivor > 0 then best_survivor else best, Defs.OVER_PLAGUE_PURGED, wteam)
 			return

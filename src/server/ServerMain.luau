@@ -421,7 +421,11 @@ function ServerMain.start()
 					Analytics.public_start(reporter, humans, slots, voted == true)
 				end
 				if host ~= nil then
-					local bots = LobbyRules.bot_fill(if host.lobby then host.lobby.max else humans, humans)
+					local bots = LobbyRules.bot_fill(
+						if host.lobby then host.lobby.max else humans,
+						humans,
+						if host.lobby then host.lobby.mode else nil
+					)
 					task.spawn(function()
 						host:start(humans)
 					end)
@@ -443,7 +447,7 @@ function ServerMain.start()
 						end)
 					end)
 				end
-				return if l then LobbyRules.bot_fill(l.max, humans) else 0
+				return if l then LobbyRules.bot_fill(l.max, humans, l.mode) else 0
 			end,
 			bot_names = function(n: number, taken: { [string]: boolean }): { string }
 				local rng = Random.new()
