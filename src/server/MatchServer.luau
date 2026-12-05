@@ -662,7 +662,7 @@ function MatchServer._prepare_fill(self: any, humans: number)
 	local mode = if ok and type(info) == "table" then info.mode else nil
 	local max = if ok and type(info) == "table" then tonumber(info.max) else nil
 	if mode == "zombie" and max ~= nil then
-		max = math.min(max, 5)
+		max = math.min(max, 8)
 	end
 	local fill = { names = {}, at = {}, shown = 0, max = max or 0 }
 	self._fill = fill

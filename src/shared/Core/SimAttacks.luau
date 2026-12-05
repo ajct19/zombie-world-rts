@@ -488,7 +488,10 @@ function SimAttacks.install(C: any)
 		end
 		local share = if self.o_kind[attacker] == Defs.KIND_HUMAN
 			then (Rules.ZOMBIE_ATTACK_INFECT_SHARE or 0.50)
-			else (Rules.ZOMBIE_AI_ATTACK_INFECT_SHARE or 0.25)
+			else (Rules.ZOMBIE_AI_ATTACK_INFECT_SHARE or 0.0)
+		if share <= 0 then
+			return troops
+		end
 		local converted = math.floor(troops * share)
 		if converted < 1 then
 			return troops

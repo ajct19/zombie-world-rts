@@ -2343,7 +2343,7 @@ function Sim._zombie_tick(self: any)
 			end
 			if z_alive == 0 then
 				self._zombie_reinforce_waves = (self._zombie_reinforce_waves or 0) + 1
-				self:_spawn_outbreaks(3)
+				self:_spawn_outbreaks(2)
 				self._d_hives_dirty = true
 				self._force_stats = true
 			end
@@ -2440,7 +2440,7 @@ function Sim._check_victory(self: any)
 			-- Atomic reserve-wave check before victory: prevents tick-order race when the last Hive falls on a tick%10 tick.
 			if (self.cure_pct or 0) < 75 and (self._zombie_reinforce_waves or 0) < (Rules.ZOMBIE_RESERVE_WAVES or 3) then
 				self._zombie_reinforce_waves = (self._zombie_reinforce_waves or 0) + 1
-				self:_spawn_outbreaks(3)
+				self:_spawn_outbreaks(2)
 				self._d_hives_dirty = true
 				self._force_stats = true
 				for id2 = 1, self.owner_total do

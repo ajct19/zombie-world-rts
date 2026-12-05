@@ -43,6 +43,8 @@ Defs.COALITION_BOT_NAMES = {
 	"Cmdr. Sato",
 	"Cmdr. Reyes",
 	"Cmdr. Novak",
+	"Cmdr. Chen",
+	"Cmdr. Volkov",
 }
 
 Defs.ZOMBIE_COLOR_PRIMARY = 0x39FF14FF
