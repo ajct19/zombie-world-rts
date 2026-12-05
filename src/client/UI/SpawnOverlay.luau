@@ -245,7 +245,11 @@ function SpawnOverlay.refresh(self)
 	local I18n = UICtx.data("I18n")
 	local is_zombie = s.game_mode == "zombie"
 	local is_inf = is_zombie
-		and (s.zombie_role == "infected" or (o ~= nil and type(s.is_infected) == "function" and s:is_infected(o.id)))
+		and (
+			(o ~= nil and type(s.is_infected) == "function" and s:is_infected(o.id))
+			or (o == nil and s.zombie_role == "infected")
+		)
+	self.panel:set_accent(if is_inf then Color3.fromRGB(57, 255, 20) elseif is_zombie then UITheme.CYAN else UITheme.AMBER)
 	local sub_mode = if is_inf
 		then I18n.t("spawn_infected_sub")
 		elseif is_zombie then I18n.t("spawn_zombie_sub")
@@ -266,6 +270,11 @@ function SpawnOverlay.refresh(self)
 	if self._bio_tips ~= nil then
 		self._bio_tips:set_visible(is_zombie)
 		if is_zombie then
+			local bcol = if is_inf then Color3.fromRGB(57, 255, 20) else Color3.fromRGB(56, 189, 248)
+			self._bio_tips:add_theme_stylebox_override(
+				"panel",
+				UITheme.flat(UITheme.rgba(0.03, 0.10, 0.08, 0.72), UITheme.R_MD, UITheme.c(bcol, 0.45), 1, 14.0, 7.0)
+			)
 			local pfx = if is_inf then "spawn_tip_inf_" else "spawn_tip_surv_"
 			self._tip1:set_text(I18n.t(pfx .. "1"))
 			self._tip2:set_text(I18n.t(pfx .. "2"))

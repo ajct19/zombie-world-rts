@@ -134,6 +134,8 @@ function Sim.new(p_map: any, config: { [string]: any }?): any
 	self._zombie_next_mutate = 0
 	self._zombie_mutated = 0
 	self._zombie_extra_tick = 0
+	self._zombie_extra_count = 0
+	self._zombie_roles_assigned = false
 	self._d_outbreak = false
 	self._d_strain = 0
 	self._d_wave = 0
@@ -1294,9 +1296,90 @@ function Sim.assign_teams(self: any, groups: { [number]: string }?)
 	end
 end
 
+--- Assigns human `id` to the Infected Horde team with Bio-Horde colour and Patient Zero start troops.
+function Sim._set_zombie_commander(self: any, id: number, idx: number)
+	self.o_team[id] = Defs.TEAM_ZOMBIE
+	self.o_color[id] = if idx <= 1
+		then Defs.ZOMBIE_COLOR_PRIMARY
+		else Defs.ZOMBIE_COLORS[((idx - 1) % #Defs.ZOMBIE_COLORS) + 1]
+	self.o_troops[id] = Rules.PATIENT_ZERO_START_TROOPS
+	self:ev({ Ev.OWNER_ADD, id, self.o_name[id], self.o_color[id], self.o_kind[id], Defs.TEAM_ZOMBIE })
+end
+
+--- Asymmetric Zombie Plague multiplayer role split: randomly distributes real players ~2:1 between
+--- the Human Coalition (TEAM_COALITION) and the Infected Horde (TEAM_ZOMBIE). Returns (infected_humans, coalition_humans).
+function Sim.assign_zombie_roles(self: any): (number, number)
+	self._zombie_roles_assigned = true
+	local real = {}
+	for _, h in self.humans do
+		if self.o_bot[h] == 0 and self.o_alive[h] == 1 then
+			table.insert(real, h)
+		end
+	end
+	local total = #real
+	if total == 0 then
+		return 0, 0
+	end
+	local rng = self.rng
+	for i = total, 2, -1 do
+		local j = rng:randi_range(1, i)
+		real[i], real[j] = real[j], real[i]
+	end
+	local target_inf: number
+	if total == 1 then
+		-- Exact 4:8 (1/3) chance to roll Infected even when starting a public match solo
+		target_inf = if rng:randi() % 3 == 0 then 1 else 0
+	else
+		target_inf = math.max(1, math.floor(total / 3 + 0.5))
+	end
+	for i = 1, total do
+		local id = real[i]
+		if i <= target_inf then
+			self:_set_zombie_commander(id, i)
+		else
+			if self.o_team[id] ~= Defs.TEAM_COALITION then
+				self:_set_team(id, Defs.TEAM_COALITION)
+			end
+			self.o_troops[id] = Rules.START_TROOPS_HUMAN
+		end
+	end
+	return target_inf, total - target_inf
+end
+
 --- A team game: a human who came after the teams were made joins a teammate of `group` (players it
 --- came with) if one has a team, else the team with the fewest players.
 function Sim.join_team(self: any, id: number, group: { number }?)
+	if self.game_mode == "zombie" and self._zombie_roles_assigned and self.o_bot[id] == 0 then
+		for _, m in group or {} do
+			if m ~= id and self.o_team[m] ~= 0 then
+				if self:is_infected(m) then
+					self:_set_zombie_commander(id, 1)
+				elseif self.o_team[id] ~= Defs.TEAM_COALITION then
+					self:_set_team(id, Defs.TEAM_COALITION)
+				end
+				return
+			end
+		end
+		local c_cnt, z_cnt = 0, (self._zombie_extra_count or 0)
+		for oid = 1, self.owner_total do
+			if oid ~= id and self.o_alive[oid] == 1 then
+				if self:is_infected(oid) then
+					z_cnt += 1
+				elseif self.o_team[oid] == Defs.TEAM_COALITION then
+					c_cnt += 1
+				end
+			end
+		end
+		if z_cnt * 2 < c_cnt then
+			self:_set_zombie_commander(id, z_cnt + 1)
+			if (self._zombie_extra_count or 0) > 0 then
+				self._zombie_extra_count -= 1
+			end
+		elseif self.o_team[id] ~= Defs.TEAM_COALITION then
+			self:_set_team(id, Defs.TEAM_COALITION)
+		end
+		return
+	end
 	if not self.team_mode or #self.team_names == 0 or self.o_team[id] ~= 0 then
 		return
 	end
@@ -1691,13 +1774,21 @@ function Sim._start_playing(self: any)
 		self.cure_progress = 0.0
 		self._cure_stage = 0
 		self._d_cure = false
-		if self.zombie_role == "infected" then
+		local inf_count = 0
+		for oid = 1, self.owner_total do
+			if self.o_alive[oid] == 1 and self:is_infected(oid) then
+				inf_count += 1
+			end
+		end
+		local missing_hives = math.max(0, (Rules.ZOMBIE_INITIAL_HIVES or 4) - inf_count)
+		if inf_count > 0 or self.zombie_role == "infected" then
 			self.outbreak_spawned = true
 			self.outbreak_tick = self.tick
 			self.wave_num = 1
 			self.next_wave_tick = self.tick + Rules.ZOMBIE_WAVE_INTERVAL_TICKS
 			self._d_wave = 1
-			self._zombie_extra_tick = self.tick + self.outbreak_delay_ticks
+			self._zombie_extra_count = missing_hives
+			self._zombie_extra_tick = if missing_hives > 0 then self.tick + self.outbreak_delay_ticks else 0
 			self._zombie_next_mutate = self.tick + Rules.ZOMBIE_MUTATE_FIRST_TICKS
 			self._d_outbreak = true
 		else
@@ -1706,6 +1797,7 @@ function Sim._start_playing(self: any)
 			self.wave_num = 0
 			self.next_wave_tick = 0
 			self._d_wave = 0
+			self._zombie_extra_count = 0
 			self._zombie_extra_tick = 0
 			self._zombie_next_mutate = self.outbreak_tick + Rules.ZOMBIE_MUTATE_FIRST_TICKS
 		end
@@ -2045,19 +2137,23 @@ function Sim._spawn_outbreaks(self: any, count: number)
 	local reg_min = 45.0 * self.R.LEGACY_LIN
 	local reg_max = 115.0 * self.R.LEGACY_LIN
 	local human_tiles = {}
+	local avoid_tiles = {}
 	for _, h in self.humans do
 		if o_bot[h] == 0 and self.o_alive[h] == 1 and self.o_spawned[h] == 1 and self.o_spawn_tile[h] >= 0 then
-			table.insert(human_tiles, self.o_spawn_tile[h])
-		end
-	end
-	if #human_tiles == 0 then
-		for _, h in self.humans do
-			if self.o_alive[h] == 1 and self.o_spawned[h] == 1 and self.o_spawn_tile[h] >= 0 then
+			if self:is_infected(h) then
+				table.insert(avoid_tiles, self.o_spawn_tile[h])
+			else
 				table.insert(human_tiles, self.o_spawn_tile[h])
 			end
 		end
 	end
-	local avoid_tiles = {}
+	if #human_tiles == 0 then
+		for _, h in self.humans do
+			if self.o_alive[h] == 1 and self.o_spawned[h] == 1 and self.o_spawn_tile[h] >= 0 and not self:is_infected(h) then
+				table.insert(human_tiles, self.o_spawn_tile[h])
+			end
+		end
+	end
 	for _, s in self.struct_list do
 		if not s.dead and s.kind == Defs.S_CURELAB then
 			table.insert(avoid_tiles, s.tile)
@@ -2292,9 +2388,13 @@ function Sim._zombie_tick(self: any)
 		self._d_outbreak = true
 		self._force_stats = true
 	elseif self._zombie_extra_tick > 0 and self.tick >= self._zombie_extra_tick then
+		local n_extra = self._zombie_extra_count or 0
 		self._zombie_extra_tick = 0
-		self:_spawn_outbreaks(2)
-		self._force_stats = true
+		self._zombie_extra_count = 0
+		if n_extra > 0 then
+			self:_spawn_outbreaks(n_extra)
+			self._force_stats = true
+		end
 	end
 	-- Passive Global Cure synthesis from active Cure Research Labs (Defs.S_CURELAB) + secondary outbreak guard
 	if self.tick % 10 == 0 then
@@ -2468,9 +2568,13 @@ function Sim._check_victory(self: any)
 		local any_spawned = false
 		local any_present = false
 		local any_alive = false
+		local any_coal_human = false
 		for _, h in self.humans do
 			if self.o_spawned[h] == 1 then
 				any_spawned = true
+				if self.o_bot[h] == 0 and not self:is_infected(h) then
+					any_coal_human = true
+				end
 				if o_alive[h] == 1 then
 					any_alive = true
 					if self.o_left[h] == 0 then
@@ -2480,7 +2584,11 @@ function Sim._check_victory(self: any)
 			end
 		end
 		if any_spawned and not any_alive then
-			self:_game_over(best, Defs.OVER_DEFEATED, if self.game_mode == "zombie" then Defs.TEAM_ZOMBIE else team)
+			if self.game_mode == "zombie" and not any_coal_human then
+				self:_game_over(best, Defs.OVER_PLAGUE_PURGED, Defs.TEAM_COALITION)
+			else
+				self:_game_over(best, Defs.OVER_DEFEATED, if self.game_mode == "zombie" then Defs.TEAM_ZOMBIE else team)
+			end
 		elseif any_spawned and not any_present then
 			self:_game_over(best, Defs.OVER_ABANDONED, team)
 		end

@@ -812,10 +812,22 @@ function MatchServer._continue_start(self: any)
 			humans += 1
 		end
 	end
+	local coal_humans: number? = nil
+	if self._mp_sim.game_mode == "zombie" and type(self._mp_sim.assign_zombie_roles) == "function" then
+		local inf_h, coal_h = self._mp_sim:assign_zombie_roles()
+		coal_humans = coal_h
+		self._snap = nil
+		self._snap_tick = -1
+		self:_log(string.format("[Session] zombie roles: %d coalition humans, %d infected humans", coal_h, inf_h))
+	end
 	-- public lobby: bot players fill every empty slot (after the humans: they take the first colours)
 	local lobby = self.deps.lobby
 	if lobby ~= nil then
 		local ok, n = pcall(lobby.on_start, humans, voted)
+		if self._mp_sim.game_mode == "zombie" and coal_humans ~= nil then
+			ok = true
+			n = math.max(0, 8 - coal_humans)
+		end
 		if ok and type(n) == "number" and n > 0 then
 			local taken = {}
 			for _, peer in order do
