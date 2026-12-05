@@ -207,13 +207,13 @@ function RatioSlider._redraw(self)
 	local ty = (self.size.Y - th) * 0.5
 	local cw = w / n
 	local _, at = UICtx.ratio_stop(ctx.ratio, ctx.ratio_max)
-	local radius = math.min(th * 0.5, 10.0)
+	local radius = th * 0.5
 	-- the row
 	set_rect(self._track, 0, ty, w, th)
 	self._track_corner.CornerRadius = UDim.new(0, math.floor(radius * s + 0.5))
 	self._track.BackgroundColor3 = Color3.new(1, 1, 1)
-	self:_part(self._track, "BackgroundTransparency", 0.07)
-	self:_part(self._track_stroke, "Transparency", 0.12)
+	self:_part(self._track, "BackgroundTransparency", 0.09)
+	self:_part(self._track_stroke, "Transparency", 0.18)
 	-- the thumb, on the stop in use (and a soft edge around it while it is held)
 	local inset = 2.0
 	local x = (self._shown - 1) * cw + inset

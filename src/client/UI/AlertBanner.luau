@@ -13,8 +13,8 @@ local I18n = require("./UICtx").data("I18n")
 
 local AlertBanner = W.class(W.Control)
 
-local RED_TITLE = Color3.new(1.0, 0.55, 0.58)
-local RED_TINT = UITheme.rgba(0.26, 0.03, 0.07, 0.9)
+local RED_TITLE = Color3.fromRGB(255, 140, 138)
+local RED_TINT = UITheme.rgba(0.20, 0.06, 0.07, 0.74)
 
 function AlertBanner.new(c: any)
 	local self = setmetatable({}, AlertBanner.__mt)
@@ -108,9 +108,9 @@ end
 
 local function bio_palette(T: any, tone: string): (Color3, Color3, Color3, string)
 	if tone == "vaccine" then
-		return Color3.fromRGB(56, 189, 248), Color3.fromRGB(186, 238, 255), T.rgba(0.03, 0.16, 0.26, 0.92), "defense"
+		return T.CYAN, Color3.fromRGB(205, 242, 255), T.rgba(0.08, 0.16, 0.22, 0.74), "defense"
 	end
-	return Color3.fromRGB(57, 255, 20), Color3.fromRGB(165, 255, 140), T.rgba(0.04, 0.20, 0.05, 0.93), "skull"
+	return T.BIO_EMERALD, Color3.fromRGB(185, 250, 200), T.rgba(0.07, 0.17, 0.10, 0.74), "skull"
 end
 
 function AlertBanner.flash_biohazard(self, title: string, detail: string, tone: string?, secs: number?)

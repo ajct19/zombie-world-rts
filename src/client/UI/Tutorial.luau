@@ -67,8 +67,8 @@ function Tutorial.new(c: any, ui: any)
 	self._ring_b = UICtx.ring(self._mark, Vector2.zero, 10, 2, UITheme.AMBER, 1)
 	self._dot = UICtx.circle(self._mark, Vector2.zero, 6, UITheme.AMBER, 0)
 	self._tap = UICtx.make("TextLabel", {
-		BackgroundColor3 = Color3.fromRGB(14, 20, 38),
-		BackgroundTransparency = 0.15,
+		BackgroundColor3 = Color3.fromRGB(28, 29, 34),
+		BackgroundTransparency = 0.22,
 		Text = I18n.t("tut_tap_here"),
 		FontFace = Font.fromId(12187365977, Enum.FontWeight.Bold),
 		TextSize = 13,

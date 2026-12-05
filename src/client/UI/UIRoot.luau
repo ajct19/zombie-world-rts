@@ -862,9 +862,25 @@ function UIRoot._build(self)
 		if st == nil or type(st.active_hives) ~= "function" then
 			return
 		end
-		local hives = st:active_hives()
+		local Defs = UITheme.core("Defs")
 		local pick_tile = -1
-		if #hives > 0 then
+		if ctx.rules ~= nil and ctx.rules:is_zombie_infected() and type(st.structures) == "table" then
+			local labs = {}
+			for _, s in st.structures do
+				if s.kind == Defs.S_CURELAB then
+					local oo = st.owners[s.owner]
+					if oo ~= nil and oo.alive and not st:is_infected(s.owner) and (s.tile or -1) >= 0 then
+						table.insert(labs, s.tile)
+					end
+				end
+			end
+			if #labs > 0 then
+				table.sort(labs)
+				pick_tile = labs[(self._hive_cycle % #labs) + 1]
+			end
+		end
+		local hives = st:active_hives()
+		if pick_tile < 0 and #hives > 0 then
 			local me = ctx:me()
 			local mo = if me ~= 0 then st:get_owner(me) else nil
 			if self._hive_cycle == 0 and mo ~= nil and (mo.spawn_tile or -1) >= 0 then
@@ -877,7 +893,7 @@ function UIRoot._build(self)
 				local idx = (self._hive_cycle % #hives) + 1
 				pick_tile = hives[idx].tile
 			end
-		else
+		elseif pick_tile < 0 then
 			local best_id, best_tiles = 0, -1
 			for oid, oo in st.owners do
 				if oo.alive and st:is_infected(oid) and (oo.tiles or 0) > best_tiles then

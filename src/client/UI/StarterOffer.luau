@@ -164,12 +164,12 @@ function StarterOffer._build(self)
 		Name = "StarterWindow",
 		Active = true, -- (a press on the window doesn't reach the dim)
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundColor3 = Color3.fromRGB(16, 22, 44),
+		BackgroundColor3 = Color3.fromRGB(28, 29, 34),
 		BorderSizePixel = 0,
 		Size = UDim2.fromOffset(D.X, D.Y),
 		ZIndex = 61,
 	}, root)
-	new("UICorner", { CornerRadius = UDim.new(0, 18) }, win)
+	new("UICorner", { CornerRadius = UDim.new(0, 22) }, win)
 	new("UIStroke", { Color = GOLD, Thickness = 2, Transparency = 0.25, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, win)
 	new("UIGradient", {
 		Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 120, 140)),

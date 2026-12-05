@@ -127,7 +127,7 @@ function SpawnOverlay.new(c: any)
 	tips_box:set_mouse_filter(W.MOUSE_IGNORE)
 	tips_box:add_theme_stylebox_override(
 		"panel",
-		UITheme.flat(UITheme.rgba(0.03, 0.10, 0.08, 0.72), UITheme.R_MD, UITheme.c(Color3.fromRGB(56, 189, 248), 0.38), 1, 14.0, 7.0)
+		UITheme.flat(UITheme.rgba(1, 1, 1, 0.065), UITheme.R_MD, UITheme.c(UITheme.CYAN, 0.42), 1, 14.0, 7.0)
 	)
 	local tips_v = UITheme.vbox(2)
 	self._tip1 = UITheme.label("", 11, 600, Color3.fromRGB(165, 255, 130))
@@ -249,7 +249,7 @@ function SpawnOverlay.refresh(self)
 			(o ~= nil and type(s.is_infected) == "function" and s:is_infected(o.id))
 			or (o == nil and s.zombie_role == "infected")
 		)
-	self.panel:set_accent(if is_inf then Color3.fromRGB(57, 255, 20) elseif is_zombie then UITheme.CYAN else UITheme.AMBER)
+	self.panel:set_accent(if is_inf then UITheme.BIO_EMERALD elseif is_zombie then UITheme.CYAN else UITheme.AMBER)
 	local sub_mode = if is_inf
 		then I18n.t("spawn_infected_sub")
 		elseif is_zombie then I18n.t("spawn_zombie_sub")
@@ -270,10 +270,10 @@ function SpawnOverlay.refresh(self)
 	if self._bio_tips ~= nil then
 		self._bio_tips:set_visible(is_zombie)
 		if is_zombie then
-			local bcol = if is_inf then Color3.fromRGB(57, 255, 20) else Color3.fromRGB(56, 189, 248)
+			local bcol = if is_inf then UITheme.BIO_EMERALD else UITheme.CYAN
 			self._bio_tips:add_theme_stylebox_override(
 				"panel",
-				UITheme.flat(UITheme.rgba(0.03, 0.10, 0.08, 0.72), UITheme.R_MD, UITheme.c(bcol, 0.45), 1, 14.0, 7.0)
+				UITheme.flat(UITheme.rgba(1, 1, 1, 0.065), UITheme.R_MD, UITheme.c(bcol, 0.45), 1, 14.0, 7.0)
 			)
 			local pfx = if is_inf then "spawn_tip_inf_" else "spawn_tip_surv_"
 			self._tip1:set_text(I18n.t(pfx .. "1"))
@@ -350,7 +350,7 @@ function SpawnOverlay._refresh_players(self)
 		-- (a rim of the panel's colour parts it from the head under it; green once they have placed)
 		local rim = Instance.new("UIStroke")
 		rim.Thickness = 1.5
-		rim.Color = UITheme.color3(if h.spawned then UITheme.GREEN else Color3.fromRGB(16, 22, 40))
+		rim.Color = UITheme.color3(if h.spawned then UITheme.GREEN else Color3.fromRGB(36, 37, 42))
 		rim.Parent = img
 		local head = W.wrap(img)
 		head:set_min_size(Vector2.new(SpawnOverlay.HEAD_PX, SpawnOverlay.HEAD_PX))

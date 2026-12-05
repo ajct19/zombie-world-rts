@@ -88,7 +88,8 @@ function TopStatus.new(c: any)
 	sb.size_flags_vertical = W.SHRINK_CENTER
 	local head = T.hbox(6)
 	self._head = head
-	head:add_child(T.icon_rect("globe", 12.0, T.TEXT_3))
+	self._head_ic = T.icon_rect("globe", 12.0, T.TEXT_3)
+	head:add_child(self._head_ic)
 	self._ctrl_cap = T.caption(I18n.t("top_world_ctrl"))
 	head:add_child(self._ctrl_cap)
 	head:add_child(spacer())
@@ -100,7 +101,7 @@ function TopStatus.new(c: any)
 	self._bar:set_min_size(Vector2.new(280, 12))
 	sb:add_child(self._bar)
 	local who = T.hbox(6)
-	self._you_sw = T.swatch(T.AMBER, 9.0, 2)
+	self._you_sw = T.swatch(T.AMBER, 9.0, 4)
 	who:add_child(self._you_sw)
 	self._you = T.label(I18n.t("top_you") .. " 0.0%", 12, 600, T.TEXT)
 	who:add_child(self._you)
@@ -108,8 +109,9 @@ function TopStatus.new(c: any)
 	self._lead_box = T.hbox(6)
 	local crown = T.icon_rect("crown", 12.0, T.GOLD)
 	crown.size_flags_vertical = W.SHRINK_CENTER
+	self._crown_ic = crown
 	self._lead_box:add_child(crown)
-	self._lead_sw = T.swatch(T.TEXT, 9.0, 2)
+	self._lead_sw = T.swatch(T.TEXT, 9.0, 4)
 	self._lead_box:add_child(self._lead_sw)
 	self._lead = T.label("", 12, 600, T.TEXT_2)
 	self._lead_box:add_child(self._lead)
@@ -117,20 +119,20 @@ function TopStatus.new(c: any)
 	sb:add_child(who)
 	row:add_child(sb)
 	self:_build_mini()
-	local bio_g = Color3.fromRGB(57, 255, 20)
 	local hb = T.button("", "GlassButton", "", 30.0)
-	hb:set_min_size(Vector2.new(310, 30))
+	hb:set_min_size(Vector2.new(300, 30))
 	hb:set_font_size(12)
-	hb:add_theme_color_override("font_color", Color3.fromRGB(190, 255, 165))
-	hb:add_theme_color_override("font_hover_color", Color3.new(1, 1, 1))
-	hb:add_theme_stylebox_override("normal", T.flat(Color3.fromRGB(12, 30, 18), 999, T.c(bio_g, 0.72), 1.5, 14.0, 5.0))
-	hb:add_theme_stylebox_override("hover", T.flat(Color3.fromRGB(18, 48, 26), 999, bio_g, 2.0, 14.0, 5.0))
-	hb:add_theme_stylebox_override("pressed", T.flat(Color3.fromRGB(10, 24, 14), 999, bio_g, 1.5, 14.0, 5.0))
+	hb:add_theme_color_override("font_color", T.TEXT)
+	hb:add_theme_color_override("font_hover_color", T.WHITE)
+	hb:add_theme_stylebox_override("normal", T.flat(T.rgba(0.118, 0.122, 0.138, 0.76), 999, T.rgba(1, 1, 1, 0.24), 1, 22.0, 5.0))
+	hb:add_theme_stylebox_override("hover", T.flat(T.rgba(0.18, 0.19, 0.21, 0.84), 999, T.rgba(1, 1, 1, 0.40), 1, 22.0, 5.0))
+	hb:add_theme_stylebox_override("pressed", T.flat(T.rgba(0.10, 0.105, 0.12, 0.80), 999, T.rgba(1, 1, 1, 0.30), 1, 22.0, 5.0))
 	hb:set_visible(false)
 	hb.pressed:Connect(function()
 		self.hive_tapped:Fire()
 	end)
 	self._hive_btn = hb
+	self._hive_btn_warn = false
 	self:add_child(hb)
 	return self
 end
@@ -230,7 +232,7 @@ function TopStatus.apply_layout(self)
 		p.grow_horizontal = W.GROW_BOTH
 		p.offset_left = 0.0
 		p.offset_right = 0.0
-		self._bar:set_min_size(Vector2.new(if ctx.vp.X >= 1200.0 then 340 else 260, 12))
+		self._bar:set_min_size(Vector2.new(if ctx.vp.X >= 1200.0 then 370 else 300, 12))
 		self._clock:set_font_size(20)
 		p:set_padding(18.0, 10.0, 18.0, 10.0)
 	end
@@ -296,10 +298,12 @@ function TopStatus._fix_widths(self)
 	local bar_w = self._bar.custom_minimum_size.X
 	local w_you = math.max(
 		T.text_width("Team leads · 88.88%", ws, 600),
-		T.text_width("Коалиция · 88.88%", ws, 600)
-	) + 4.0
+		T.text_width("Коалиция · 88.88%", ws, 600),
+		T.text_width("☣ Ульев: 8 · Лек. 100%", ws, 600),
+		T.text_width("Копите силы и бункеры", ws, 600)
+	) + 6.0
 	T.fix_width(self._you, w_you, W.ALIGN_LEFT, false)
-	local lead_w = math.max(40.0, bar_w - w_you - 12.0 - 9.0 - 12.0 - 18.0)
+	local lead_w = math.max(135.0, bar_w - w_you - 16.0)
 	T.fix_width(self._lead, lead_w, W.ALIGN_LEFT, false)
 	-- The Protected chip and the clock take turns in one slot of fixed width (the pill never resizes).
 	local slot = math.max(
@@ -349,11 +353,6 @@ function TopStatus.on_bind(self)
 		return
 	end
 	self:on_phase(s.phase, s.phase_ticks_left)
-end
-
-function TopStatus.refresh_locale(self)
-	self:_fix_widths()
-	self:refresh()
 end
 
 function TopStatus.refresh(self)
@@ -417,63 +416,54 @@ function TopStatus.refresh(self)
 	local me = ctx:me()
 	local is_zombie = s.game_mode == "zombie"
 	local me_inf = is_zombie and me ~= 0 and type(s.is_infected) == "function" and s:is_infected(me)
-	if is_zombie and me_inf then
-		self._goal:set_text(I18n.t("top_goal_infected", math.floor((Rules.ZOMBIE_WIN_SHARE or 0.8) * 100 + 0.5)))
-		T.set_font_color(self._goal, Color3.fromRGB(92, 255, 84))
-		self._bar.goal = Rules.ZOMBIE_WIN_SHARE or 0.8
-	elseif is_zombie then
-		self._goal:set_text(I18n.t("top_goal_zombie"))
-		T.set_font_color(self._goal, T.GOLD)
-		self._bar.goal = Rules.ZOMBIE_WIN_SHARE or 0.75
+	local mo = ctx:my()
+	local mcol = if me_inf then T.BIO_EMERALD elseif mo ~= nil then T.owner_ui_color(mo.color) else T.AMBER
+	local you_lbl = I18n.t("top_you")
+	if is_zombie then
+		self:_refresh_zombie(me, me_inf)
 	else
+		if self._head_ic ~= nil then
+			self._head_ic:set_color(T.TEXT_3)
+		end
+		if self._crown_ic ~= nil then
+			self._crown_ic:set_visible(true)
+		end
+		self._ctrl_cap:set_text(I18n.t("top_world_ctrl"))
 		self._goal:set_text(I18n.t("top_goal", math.floor(Rules.WIN_SHARE * 100 + 0.5)))
 		T.set_font_color(self._goal, T.GOLD)
 		self._bar.goal = Rules.WIN_SHARE
-	end
-	local my_share = if me ~= 0 then s:land_share(me) else 0.0
-	local mo = ctx:my()
-	local mcol = if me_inf then Color3.fromRGB(57, 255, 20) elseif mo ~= nil then T.owner_ui_color(mo.color) else T.AMBER
-	local you_lbl = I18n.t("top_you")
-	self._you_sw:set_visible(me ~= 0)
-	T.set_swatch_color(self._you_sw, mcol)
-	self._you:set_text(if me ~= 0 then (you_lbl .. " " .. T.fmt_pct(my_share)) else I18n.t("top_spectating"))
-	if ctx.compact and me ~= 0 and self.rank_provider ~= nil then
-		local rk = tonumber(self.rank_provider()) or 0
-		if rk > 0 then
-			self._you:set_text(string.format("#%d · %s", rk, T.fmt_pct(my_share)))
+		local my_share = if me ~= 0 then s:land_share(me) else 0.0
+		self._you_sw:set_visible(me ~= 0)
+		T.set_swatch_color(self._you_sw, mcol)
+		self._you:set_text(if me ~= 0 then (you_lbl .. " " .. T.fmt_pct(my_share)) else I18n.t("top_spectating"))
+		if ctx.compact and me ~= 0 and self.rank_provider ~= nil then
+			local rk = tonumber(self.rank_provider()) or 0
+			if rk > 0 then
+				self._you:set_text(string.format("#%d · %s", rk, T.fmt_pct(my_share)))
+			end
 		end
-	end
-	self._bar.fill_color = mcol
-	self._bar:set_target(if me == 0 then 0.0 elseif me_inf then ctx:team_share(Defs.TEAM_ZOMBIE) else ctx:win_share(me))
-	table.clear(self._bar.markers)
-	if is_zombie and not me_inf and type(s.infected_tiles) == "function" and s:infected_tiles() > 0 then
-		table.insert(self._bar.markers, { v = ctx:team_share(Defs.TEAM_ZOMBIE), color = Color3.fromRGB(57, 255, 20) })
-	end
-	if leader ~= nil then
-		local ls = s:land_share(leader.id)
-		self._lead_box:set_visible(leader.id ~= me)
-		T.set_swatch_color(self._lead_sw, leader.color)
-		if ctx.compact then
-			self._lead:set_text(T.fmt_pct(ls))
+		self._bar.fill_color = mcol
+		self._bar:set_target(if me == 0 then 0.0 else ctx:win_share(me))
+		table.clear(self._bar.markers)
+		if leader ~= nil then
+			local ls = s:land_share(leader.id)
+			self._lead_box:set_visible(leader.id ~= me)
+			T.set_swatch_color(self._lead_sw, leader.color)
+			if ctx.compact then
+				self._lead:set_text(T.fmt_pct(ls))
+			else
+				self._lead:set_text(string.format("%s %s", I18n.owner_name(leader.name), T.fmt_pct(ls)))
+			end
+			if leader.id ~= me then
+				table.insert(self._bar.markers, { v = ctx:win_share(leader.id), color = T.owner_ui_color(leader.color) })
+			else
+				self._you:set_text((if ctx.compact then "#1 · " else I18n.t("top_you_lead")) .. T.fmt_pct(my_share))
+			end
 		else
-			local l_inf = is_zombie and type(s.is_infected) == "function" and s:is_infected(leader.id)
-			local disp_leader = I18n.owner_name(leader.name)
-			local lname = if l_inf then string.format("[%s] %s", I18n.t("top_horde_tag"), disp_leader) else disp_leader
-			self._lead:set_text(string.format("%s %s", lname, T.fmt_pct(ls)))
+			self._lead_box:set_visible(false)
 		end
-		if leader.id ~= me then
-			table.insert(self._bar.markers, { v = ctx:win_share(leader.id), color = T.owner_ui_color(leader.color) })
-		else
-			self._you:set_text((if ctx.compact then "#1 · " else I18n.t("top_you_lead")) .. T.fmt_pct(my_share))
-		end
-	else
-		self._lead_box:set_visible(false)
-	end
-	-- a team game: the team's land together, and the team ahead (in Zombie mode keep the Bio-Horde green marker too!)
-	if type(s.is_team_game) == "function" and s:is_team_game() then
-		self:_refresh_teams(me)
-		if is_zombie and not me_inf and type(s.infected_tiles) == "function" and s:infected_tiles() > 0 then
-			table.insert(self._bar.markers, { v = ctx:team_share(Defs.TEAM_ZOMBIE), color = Color3.fromRGB(57, 255, 20) })
+		if type(s.is_team_game) == "function" and s:is_team_game() then
+			self:_refresh_teams(me)
 		end
 	end
 	self._bar:queue_redraw()
@@ -484,16 +474,26 @@ function TopStatus.refresh(self)
 			self._m_grace:set_min_width(self._m_clock.custom_minimum_size.X)
 		end
 		T.set_font_color(self._m_clock, self._clock.color)
-		T.set_swatch_color(self._m_sw, mcol)
-		self._m_sw:set_visible(me ~= 0)
-		local yt = self._you.text
-		local lead_p = I18n.t("top_you_lead")
-		if string.sub(yt, 1, #lead_p) == lead_p then
-			yt = "#1 · " .. string.sub(yt, #lead_p + 1)
-		elseif string.sub(yt, 1, #you_lbl + 1) == you_lbl .. " " then
-			yt = string.sub(yt, #you_lbl + 2)
+		T.set_swatch_color(self._m_sw, if is_zombie then (if me_inf then T.BIO_EMERALD else T.CYAN) else mcol)
+		self._m_sw:set_visible(me ~= 0 or is_zombie)
+		if is_zombie then
+			local win_pct = math.floor((Rules.ZOMBIE_WIN_SHARE or 0.8) * 100 + 0.5)
+			local z_share = ctx:team_share(Defs.TEAM_ZOMBIE)
+			local hives = if type(s.active_hive_count) == "function" then s:active_hive_count() else 0
+			local cure = math.floor(tonumber(s.cure_pct) or 0)
+			self._m_you:set_text(
+				if me_inf then I18n.t("top_z_mini_inf", T.fmt_pct(z_share), win_pct) else I18n.t("top_z_mini_surv", hives, cure)
+			)
+		else
+			local yt = self._you.text
+			local lead_p = I18n.t("top_you_lead")
+			if string.sub(yt, 1, #lead_p) == lead_p then
+				yt = "#1 · " .. string.sub(yt, #lead_p + 1)
+			elseif string.sub(yt, 1, #you_lbl + 1) == you_lbl .. " " then
+				yt = string.sub(yt, #you_lbl + 2)
+			end
+			self._m_you:set_text(yt)
 		end
-		self._m_you:set_text(yt)
 		-- While protected, the shield countdown takes the clock's place (the match is young).
 		local gl = self:grace_left()
 		self._m_grace:set_visible(gl > 0)
@@ -505,12 +505,86 @@ function TopStatus.refresh(self)
 	self:_refresh_hive_btn()
 end
 
+--- Zombie Plague mission bar: replaces Classic "World Control" with role-specific victory & enemy threat goals.
+function TopStatus._refresh_zombie(self, me: number, me_inf: boolean)
+	local ctx = self.ctx
+	local T = UITheme
+	local Defs = T.core("Defs")
+	local Rules = T.core("Rules")
+	local I18n = UICtx.data("I18n")
+	local s = ctx.state
+	local win_share = Rules.ZOMBIE_WIN_SHARE or 0.8
+	local win_pct = math.floor(win_share * 100 + 0.5)
+	local z_share = ctx:team_share(Defs.TEAM_ZOMBIE)
+	local cure = math.floor(tonumber(s.cure_pct) or 0)
+	local labs = if type(s.active_cure_lab_levels) == "function" then s:active_cure_lab_levels() else 0
+	local hives = if type(s.active_hive_count) == "function" then s:active_hive_count() else 0
+	if self._crown_ic ~= nil then
+		self._crown_ic:set_visible(false)
+	end
+	self._you_sw:set_visible(true)
+	self._lead_box:set_visible(true)
+	table.clear(self._bar.markers)
+	if me_inf then
+		if self._head_ic ~= nil then
+			self._head_ic:set_color(T.BIO_EMERALD)
+		end
+		self._ctrl_cap:set_text(I18n.t("top_z_inf_cap"))
+		self._goal:set_text(I18n.t("top_z_inf_goal", win_pct))
+		T.set_font_color(self._goal, T.BIO_EMERALD)
+		self._bar.goal = win_share
+		self._bar.fill_color = T.BIO_EMERALD
+		self._bar:set_target(z_share)
+		T.set_swatch_color(self._you_sw, T.BIO_EMERALD)
+		self._you:set_text(I18n.t("top_z_inf_you", T.fmt_pct(z_share), win_pct))
+		local threat_col = if cure >= 50 or labs > 0 then T.RED else T.CYAN
+		T.set_swatch_color(self._lead_sw, threat_col)
+		T.set_font_color(self._lead, if labs > 0 or cure >= 50 then threat_col else T.TEXT_2)
+		self._lead:set_text(I18n.t("top_z_inf_threat", cure))
+	else
+		if self._head_ic ~= nil then
+			self._head_ic:set_color(T.CYAN)
+		end
+		if not s.outbreak_spawned then
+			self._ctrl_cap:set_text(I18n.t("top_z_prep_cap"))
+			self._you:set_text(I18n.t("top_z_surv_you_prep"))
+		else
+			self._ctrl_cap:set_text(I18n.t("top_z_surv_cap"))
+			self._you:set_text(
+				if hives > 0 then I18n.t("top_z_surv_you_hives", hives, cure) else I18n.t("top_z_surv_you_mop", cure)
+			)
+		end
+		self._goal:set_text(if cure > 0 or labs > 0 then I18n.t("top_z_surv_goal_pct", cure) else I18n.t("top_z_surv_goal"))
+		T.set_font_color(self._goal, T.CYAN)
+		local danger = z_share >= 0.50
+		local horde_col = if danger then T.RED else T.BIO_EMERALD
+		if cure > 0 or labs > 0 then
+			self._bar.goal = -1.0
+			self._bar.fill_color = T.CYAN
+			self._bar:set_target(cure / 100.0)
+			if z_share > 0 then
+				table.insert(self._bar.markers, { v = math.clamp(z_share / win_share, 0, 1), color = horde_col })
+			end
+		else
+			self._bar.goal = win_share
+			self._bar.fill_color = horde_col
+			self._bar:set_target(z_share)
+		end
+		T.set_swatch_color(self._you_sw, T.CYAN)
+		T.set_swatch_color(self._lead_sw, horde_col)
+		T.set_font_color(self._lead, if danger then T.RED else T.TEXT_2)
+		self._lead:set_text(I18n.t("top_z_horde_threat", T.fmt_pct(z_share), win_pct))
+	end
+	local _ = me
+end
+
 function TopStatus._refresh_hive_btn(self)
 	if self._hive_btn == nil then
 		return
 	end
 	local s = self.ctx.state
-	local Defs = UITheme.core("Defs")
+	local T = UITheme
+	local Defs = T.core("Defs")
 	local I18n = UICtx.data("I18n")
 	local count = if s ~= nil and type(s.active_hive_count) == "function" then s:active_hive_count() else 0
 	local inf_tiles = if s ~= nil and type(s.infected_tiles) == "function" then s:infected_tiles() else 0
@@ -523,25 +597,47 @@ function TopStatus._refresh_hive_btn(self)
 	if not show then
 		return
 	end
+	local me = self.ctx:me()
+	local me_inf = me ~= 0 and type(s.is_infected) == "function" and s:is_infected(me)
 	local cure = math.floor(tonumber(s.cure_pct) or 0)
 	local labs = if type(s.active_cure_lab_levels) == "function" then s:active_cure_lab_levels() else 0
 	local w = tonumber(s.wave_num) or 0
 	local next_t = tonumber(s.next_wave_tick) or 0
 	local now = self.ctx:render_tick()
-	local Rules = UITheme.core("Rules")
+	local Rules = T.core("Rules")
 	local waves_halted = cure >= (Rules.CURE_NO_WAVES_PCT or 66)
-	local cure_str = if labs > 0
-		then I18n.t("top_cure_labs_fmt", cure, labs)
-		else I18n.t("top_cure_nolabs_fmt", cure)
-	if count == 0 then
-		self._hive_btn:set_text(I18n.t("top_hives_remnants", cure_str))
-	elseif waves_halted then
-		self._hive_btn:set_text(I18n.t("top_hives_cure_only", count, cure_str))
-	elseif w > 0 and next_t > now then
-		local rem = math.max(1, math.ceil((next_t - now) / Defs.TICK_RATE))
-		self._hive_btn:set_text(I18n.t("top_hives_btn", count, cure_str, w, UITheme.fmt_time(rem)))
+	local has_wave = not waves_halted and w > 0 and next_t > now
+	local wave_rem = if has_wave then T.fmt_time(math.max(1, math.ceil((next_t - now) / Defs.TICK_RATE))) else ""
+	local pill_txt = ""
+	if me_inf then
+		if labs > 0 and has_wave then
+			pill_txt = I18n.t("top_z_pill_inf_lab", labs, w, wave_rem)
+		elseif has_wave then
+			pill_txt = I18n.t("top_z_pill_inf_nolab", count, w, wave_rem)
+		else
+			pill_txt = I18n.t("top_z_pill_inf_nowave", count, cure)
+		end
 	else
-		self._hive_btn:set_text(I18n.t("top_hives_only", count, cure_str))
+		if count == 0 then
+			pill_txt = I18n.t("top_z_pill_surv_rem")
+		elseif waves_halted or not has_wave then
+			pill_txt = I18n.t("top_z_pill_surv_nowave", count, cure)
+		elseif labs > 0 then
+			pill_txt = I18n.t("top_z_pill_surv_lab", labs, w, wave_rem)
+		else
+			pill_txt = I18n.t("top_z_pill_surv_nolab", w, wave_rem)
+		end
+	end
+	self._hive_btn:set_text(pill_txt)
+	local need_w = math.max(300.0, T.text_width(pill_txt, 12, 600) + 56.0)
+	self._hive_btn:set_min_size(Vector2.new(need_w, 30.0))
+	local warn = me_inf and labs > 0
+	if warn ~= self._hive_btn_warn then
+		self._hive_btn_warn = warn
+		local border = if warn then T.c(T.RED, 0.72) else T.rgba(1, 1, 1, 0.24)
+		local bg = if warn then T.rgba(0.24, 0.08, 0.09, 0.78) else T.rgba(0.118, 0.122, 0.138, 0.76)
+		self._hive_btn:add_theme_stylebox_override("normal", T.flat(bg, 999, border, 1, 22.0, 5.0))
+		self._hive_btn:add_theme_color_override("font_color", if warn then Color3.fromRGB(255, 200, 195) else T.TEXT)
 	end
 	local h_top = self.panel:get_rect().Max.Y + 6.0
 	self._hive_btn.offset_top = h_top
@@ -693,10 +789,7 @@ end
 
 --- Per frame (GDScript _process).
 function TopStatus.refresh_locale(self)
-	local I18n = UICtx.data("I18n")
-	if self._ctrl_cap ~= nil then
-		self._ctrl_cap:set_text(I18n.t("top_world_ctrl"))
-	end
+	self:_fix_widths()
 	self:refresh()
 end
 

@@ -50,7 +50,7 @@ function GlassPanel.new(pad_h: number?, pad_v: number?, r: number?, frost: boole
 	self:set_mouse_filter(W.MOUSE_STOP)
 	self._shadow = W.StyleView.new(self, 1)
 	if self._shadow_size > 0 then
-		self._shadow:set(UITheme.shadow_box(self.radius, self._shadow_size, 0.5, 6.0))
+		self._shadow:set(UITheme.shadow_box(self.radius, self._shadow_size, 0.28, 5.0))
 	end
 	local g = self.gui
 	local bg = Instance.new("Frame")
@@ -160,7 +160,7 @@ function GlassPanel.restyle(self)
 	self._sheen.Visible = sheen_on
 	self:_part(self._sheen, "BackgroundTransparency", UITheme.GLASS_SHEEN)
 	self._line.Visible = self.sheen
-	self:_part(self._line, "BackgroundTransparency", 0.2)
+	self:_part(self._line, "BackgroundTransparency", 0.34)
 	local acc = UITheme.to_rgba(self.accent)
 	self._accent.Visible = acc.alpha > 0
 	self._accent.BackgroundColor3 = acc.color
@@ -174,7 +174,7 @@ end
 
 function GlassPanel._restyle(self)
 	if self._shadow_size > 0 then
-		self._shadow:set(UITheme.shadow_box(self.radius, self._shadow_size, 0.5, 6.0))
+		self._shadow:set(UITheme.shadow_box(self.radius, self._shadow_size, 0.28, 5.0))
 	end
 	self:_render()
 end

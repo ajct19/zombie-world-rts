@@ -143,36 +143,40 @@ function UITheme.equal(a: any, b: any): boolean
 		and math.abs(UITheme.alpha(a) - UITheme.alpha(b)) < 1e-4
 end
 
--- --- colour tokens (same as ui_theme.gd) ------------------------------------------------------
-UITheme.GLASS = UITheme.rgba(0.051, 0.075, 0.149, 0.84) -- #0d1326 @ 84 %
-UITheme.GLASS_SOLID = UITheme.rgba(0.043, 0.062, 0.125, 0.96)
-UITheme.GLASS_RAISED = UITheme.rgba(0.1, 0.13, 0.24, 0.94)
-UITheme.LINE = UITheme.rgba(1.0, 1.0, 1.0, 0.1)
-UITheme.LINE_2 = UITheme.rgba(1.0, 1.0, 1.0, 0.18)
-UITheme.FILL = UITheme.rgba(1.0, 1.0, 1.0, 0.06)
-UITheme.FILL_2 = UITheme.rgba(1.0, 1.0, 1.0, 0.11)
-UITheme.TEXT = Color3.new(0.94, 0.955, 1.0)
-UITheme.TEXT_2 = Color3.new(0.68, 0.73, 0.86)
-UITheme.TEXT_3 = Color3.new(0.48, 0.53, 0.67)
-UITheme.AMBER = Color3.new(1.0, 0.71, 0.278) -- #ffb547 primary actions
-UITheme.AMBER_HI = Color3.new(1.0, 0.8, 0.47)
-UITheme.AMBER_LO = Color3.new(0.8, 0.49, 0.13)
-UITheme.CYAN = Color3.new(0.31, 0.82, 1.0) -- info
-UITheme.GREEN = Color3.new(0.37, 0.89, 0.6)
-UITheme.RED = Color3.new(1.0, 0.33, 0.39)
---- the solid SurrenderButton's fill, hover and lip
-UITheme.SURRENDER_RED = Color3.fromRGB(222, 48, 60)
-UITheme.SURRENDER_RED_HI = Color3.fromRGB(240, 72, 82)
-UITheme.SURRENDER_RED_LO = Color3.fromRGB(140, 20, 32)
-UITheme.ORANGE = Color3.new(1.0, 0.58, 0.36)
-UITheme.VIOLET = Color3.new(0.72, 0.62, 1.0)
-UITheme.GOLD = Color3.new(1.0, 0.84, 0.4)
-UITheme.INK = Color3.new(0.1, 0.066, 0.02) -- text on amber
+-- --- colour tokens (Apple visionOS / macOS translucent smoke glass) ----------------------------
+UITheme.GLASS = UITheme.rgba(0.118, 0.120, 0.132, 0.68) -- neutral quartz smoke @ 68% (+0.06 boost -> 74%)
+UITheme.GLASS_SOLID = UITheme.rgba(0.110, 0.112, 0.124, 0.84)
+UITheme.GLASS_RAISED = UITheme.rgba(0.180, 0.184, 0.200, 0.76)
+UITheme.LINE = UITheme.rgba(1.0, 1.0, 1.0, 0.16)
+UITheme.LINE_2 = UITheme.rgba(1.0, 1.0, 1.0, 0.30)
+UITheme.FILL = UITheme.rgba(1.0, 1.0, 1.0, 0.08)
+UITheme.FILL_2 = UITheme.rgba(1.0, 1.0, 1.0, 0.15)
+UITheme.TEXT = Color3.fromRGB(245, 245, 247)
+UITheme.TEXT_2 = Color3.fromRGB(205, 205, 212)
+UITheme.TEXT_3 = Color3.fromRGB(152, 152, 162)
+UITheme.AMBER = Color3.fromRGB(10, 132, 255) -- #0A84FF Apple System Blue primary accent
+UITheme.AMBER_HI = Color3.fromRGB(70, 162, 255)
+UITheme.AMBER_LO = Color3.fromRGB(0, 102, 214)
+UITheme.ACCENT = UITheme.AMBER
+UITheme.ACCENT_HI = UITheme.AMBER_HI
+UITheme.ACCENT_LO = UITheme.AMBER_LO
+UITheme.BIO_EMERALD = Color3.fromRGB(48, 209, 88) -- #30D158 Apple System Green (bio accent)
+UITheme.CYAN = Color3.fromRGB(100, 210, 255) -- #64D2FF Apple System Cyan
+UITheme.GREEN = Color3.fromRGB(48, 209, 88) -- #30D158 Apple System Green
+UITheme.RED = Color3.fromRGB(255, 69, 58) -- #FF453A Apple System Red
+--- the solid SurrenderButton's fill, hover and pressed
+UITheme.SURRENDER_RED = Color3.fromRGB(255, 59, 48)
+UITheme.SURRENDER_RED_HI = Color3.fromRGB(255, 94, 84)
+UITheme.SURRENDER_RED_LO = Color3.fromRGB(200, 34, 28)
+UITheme.ORANGE = Color3.fromRGB(255, 159, 10)
+UITheme.VIOLET = Color3.fromRGB(191, 90, 242)
+UITheme.GOLD = Color3.fromRGB(255, 214, 10)
+UITheme.INK = Color3.new(1, 1, 1) -- crisp white text on Apple Blue buttons & slider thumb
 UITheme.WHITE = Color3.new(1, 1, 1)
 UITheme.BLACK = Color3.new(0, 0, 0)
 UITheme.CLEAR = UITheme.rgba(0, 0, 0, 0)
 
--- --- spacing / radii (8 px scale with a 4 px half step) -----------------------------------------
+-- --- spacing / radii (Apple continuous-style generous radii) -----------------------------------
 UITheme.S1 = 4
 UITheme.S2 = 8
 UITheme.S3 = 12
@@ -180,17 +184,15 @@ UITheme.S4 = 16
 UITheme.S5 = 24
 UITheme.S6 = 32
 UITheme.S7 = 48
-UITheme.R_SM = 6
-UITheme.R_MD = 10
-UITheme.R_LG = 14
+UITheme.R_SM = 10
+UITheme.R_MD = 14
+UITheme.R_LG = 20
 
---- No backdrop blur in Roblox: glass panels take the GDScript no-frost path (tint alpha + 0.08,
---- "a slightly more opaque tint reads just as well" -- what the original used on phones) plus the
---- frost path's top sheen. Without the blur a lower alpha lets map icons / roads show through
---- sharply; 0.08 keeps the territory colour tinting the glass while hiding that detail.
-UITheme.GLASS_BOOST = 0.08
---- Top sheen of the frosted glass (frost shader `sheen`, 0.045 when on).
-UITheme.GLASS_SHEEN = 0.045
+--- No backdrop blur in Roblox: glass panels use a light translucent neutral smoke tint (+0.06 boost -> ~68%)
+--- with a pearlescent top sheen and crisp specular rim so the live map shows softly through.
+UITheme.GLASS_BOOST = 0.06
+--- Top sheen of the frosted glass.
+UITheme.GLASS_SHEEN = 0.085
 
 --- Frosted (screen-sampling) glass is unavailable in Roblox (kept for API parity).
 UITheme.frost_enabled = false
@@ -1511,7 +1513,7 @@ function UITheme.shadow_box(radius: number, size: number?, alpha: number?, offse
 	local s = UITheme.empty_box()
 	s.kind = "flat"
 	s.radius = radius
-	s.shadow = { size = size or 18, alpha = alpha or 0.45, offset_y = offset_y or 6.0 }
+	s.shadow = { size = size or 18, alpha = alpha or 0.28, offset_y = offset_y or 5.0 }
 	return s
 end
 
@@ -1589,7 +1591,7 @@ local function button_styles(
 			icon_disabled_color = UITheme.c(fg, 0.35),
 		},
 		font_weight = weight,
-		font_spacing = 1,
+		font_spacing = 0,
 		font_size = 15,
 		h_separation = 10,
 	}
@@ -1609,7 +1611,7 @@ function UITheme.theme(): any
 		"Button",
 		UITheme.FILL,
 		UITheme.FILL_2,
-		UITheme.rgba(1, 1, 1, 0.03),
+		UITheme.rgba(1, 1, 1, 0.05),
 		UITheme.LINE,
 		UITheme.LINE_2,
 		UITheme.TEXT,
@@ -1620,30 +1622,31 @@ function UITheme.theme(): any
 		"GlassButton",
 		UITheme.FILL,
 		UITheme.FILL_2,
-		UITheme.rgba(1, 1, 1, 0.03),
+		UITheme.rgba(1, 1, 1, 0.05),
 		UITheme.LINE,
 		UITheme.LINE_2,
 		UITheme.TEXT,
 		600
 	)
-	-- the next public match (title): glass with a cyan accent so it stands out next to Play Solo
+	-- the next public match (title): airy smoke glass with an Apple Blue accent
 	button_styles(
 		t,
 		"PublicButton",
-		UITheme.c(UITheme.CYAN, 0.1),
-		UITheme.c(UITheme.CYAN, 0.18),
-		UITheme.c(UITheme.CYAN, 0.06),
-		UITheme.c(UITheme.CYAN, 0.55),
-		UITheme.c(UITheme.CYAN, 0.9),
+		UITheme.c(UITheme.ACCENT, 0.16),
+		UITheme.c(UITheme.ACCENT, 0.26),
+		UITheme.c(UITheme.ACCENT, 0.10),
+		UITheme.c(UITheme.CYAN, 0.42),
+		UITheme.c(UITheme.CYAN, 0.75),
 		UITheme.TEXT,
-		600
+		600,
+		16
 	)
 	local ghost = button_styles(
 		t,
 		"GhostButton",
 		UITheme.rgba(1, 1, 1, 0.0),
 		UITheme.FILL,
-		UITheme.rgba(1, 1, 1, 0.03),
+		UITheme.rgba(1, 1, 1, 0.04),
 		UITheme.CLEAR,
 		UITheme.CLEAR,
 		UITheme.TEXT_2,
@@ -1654,20 +1657,21 @@ function UITheme.theme(): any
 	button_styles(
 		t,
 		"DangerButton",
-		UITheme.c(UITheme.RED, 0.14),
-		UITheme.c(UITheme.RED, 0.26),
-		UITheme.c(UITheme.RED, 0.08),
-		UITheme.c(UITheme.RED, 0.45),
-		UITheme.c(UITheme.RED, 0.8),
-		Color3.new(1.0, 0.78, 0.8),
-		700
+		UITheme.c(UITheme.RED, 0.16),
+		UITheme.c(UITheme.RED, 0.28),
+		UITheme.c(UITheme.RED, 0.10),
+		UITheme.c(UITheme.RED, 0.48),
+		UITheme.c(UITheme.RED, 0.82),
+		Color3.new(1.0, 0.86, 0.86),
+		600,
+		999
 	)
 	local chip = button_styles(
 		t,
 		"ChipButton",
-		UITheme.rgba(1, 1, 1, 0.04),
+		UITheme.rgba(1, 1, 1, 0.06),
 		UITheme.FILL_2,
-		UITheme.c(UITheme.AMBER, 0.2),
+		UITheme.c(UITheme.ACCENT, 0.32),
 		UITheme.LINE,
 		UITheme.LINE_2,
 		UITheme.TEXT_2,
@@ -1675,57 +1679,40 @@ function UITheme.theme(): any
 		999,
 		14.0
 	)
-	chip.styles.hover_pressed = UITheme.flat(UITheme.c(UITheme.AMBER, 0.26), 999, UITheme.AMBER, 1, 14.0, 6.0)
-	chip.styles.pressed = UITheme.flat(UITheme.c(UITheme.AMBER, 0.2), 999, UITheme.c(UITheme.AMBER, 0.9), 1, 14.0, 6.0)
-	chip.colors.font_pressed_color = UITheme.AMBER_HI
-	chip.colors.font_hover_pressed_color = UITheme.AMBER_HI
+	chip.styles.hover_pressed = UITheme.flat(UITheme.c(UITheme.ACCENT, 0.42), 999, UITheme.c(UITheme.ACCENT_HI, 0.95), 1, 14.0, 6.0)
+	chip.styles.pressed = UITheme.flat(UITheme.c(UITheme.ACCENT, 0.32), 999, UITheme.c(UITheme.ACCENT_HI, 0.85), 1, 14.0, 6.0)
+	chip.colors.font_pressed_color = UITheme.WHITE
+	chip.colors.font_hover_pressed_color = UITheme.WHITE
 	chip.font_size = 13
 
-	-- Primary: warm amber with a darker lip.
-	local pn = UITheme.flat(UITheme.AMBER, UITheme.R_MD, UITheme.CLEAR, 0, 22.0, 10.0)
-	pn.bw_bottom = 3
-	pn.border = UITheme.to_rgba(UITheme.AMBER_LO)
-	local ph = UITheme.dup(pn)
-	ph.bg = UITheme.to_rgba(UITheme.AMBER_HI)
-	local pp =
-		UITheme.flat(UITheme.lerp(UITheme.AMBER_LO, UITheme.AMBER, 0.5), UITheme.R_MD, UITheme.CLEAR, 0, 22.0, 10.0)
-	pp.margin = { 22.0, 12.0, 22.0, 8.0 }
-	local pd = UITheme.flat(UITheme.rgba(1, 1, 1, 0.08), UITheme.R_MD, UITheme.LINE, 1, 22.0, 10.0)
+	-- Primary: sleek Apple Blue capsule pill with subtle specular edge (no bottom lip).
+	local pn = UITheme.flat(UITheme.ACCENT, 999, UITheme.rgba(1, 1, 1, 0.24), 1, 24.0, 10.0)
+	local ph = UITheme.flat(UITheme.ACCENT_HI, 999, UITheme.rgba(1, 1, 1, 0.36), 1, 24.0, 10.0)
+	local pp = UITheme.flat(UITheme.ACCENT_LO, 999, UITheme.rgba(1, 1, 1, 0.18), 1, 24.0, 10.0)
+	local pd = UITheme.flat(UITheme.rgba(1, 1, 1, 0.08), 999, UITheme.LINE, 1, 24.0, 10.0)
 	t.PrimaryButton = {
 		styles = { normal = pn, hover = ph, pressed = pp, hover_pressed = pp, disabled = pd },
 		colors = {
-			font_color = UITheme.INK,
-			font_hover_color = UITheme.INK,
-			font_pressed_color = UITheme.INK,
-			font_hover_pressed_color = UITheme.INK,
+			font_color = UITheme.WHITE,
+			font_hover_color = UITheme.WHITE,
+			font_pressed_color = UITheme.WHITE,
+			font_hover_pressed_color = UITheme.WHITE,
 			font_disabled_color = UITheme.TEXT_3,
-			icon_normal_color = UITheme.INK,
-			icon_hover_color = UITheme.INK,
-			icon_pressed_color = UITheme.INK,
-			icon_hover_pressed_color = UITheme.INK,
-			icon_disabled_color = UITheme.INK,
+			icon_normal_color = UITheme.WHITE,
+			icon_hover_color = UITheme.WHITE,
+			icon_pressed_color = UITheme.WHITE,
+			icon_hover_pressed_color = UITheme.WHITE,
+			icon_disabled_color = UITheme.TEXT_3,
 		},
-		font_weight = 800,
-		font_spacing = 2,
-		font_size = 17,
+		font_weight = 700,
+		font_spacing = 0.5,
+		font_size = 16,
 		h_separation = 10,
 	}
-	-- Surrender: solid red with a darker lip, shaped like Primary (the game menu's SURRENDER, made big and
-	-- red on 2026-10-19). DangerButton is only a red tint.
-	local sn = UITheme.flat(UITheme.SURRENDER_RED, UITheme.R_MD, UITheme.CLEAR, 0, 22.0, 10.0)
-	sn.bw_bottom = 3
-	sn.border = UITheme.to_rgba(UITheme.SURRENDER_RED_LO)
-	local sh = UITheme.dup(sn)
-	sh.bg = UITheme.to_rgba(UITheme.SURRENDER_RED_HI)
-	local sp = UITheme.flat(
-		UITheme.lerp(UITheme.SURRENDER_RED_LO, UITheme.SURRENDER_RED, 0.5),
-		UITheme.R_MD,
-		UITheme.CLEAR,
-		0,
-		22.0,
-		10.0
-	)
-	sp.margin = { 22.0, 12.0, 22.0, 8.0 }
+	-- Surrender: sleek Apple Red capsule pill (no bottom lip).
+	local sn = UITheme.flat(UITheme.SURRENDER_RED, 999, UITheme.rgba(1, 1, 1, 0.22), 1, 24.0, 10.0)
+	local sh = UITheme.flat(UITheme.SURRENDER_RED_HI, 999, UITheme.rgba(1, 1, 1, 0.34), 1, 24.0, 10.0)
+	local sp = UITheme.flat(UITheme.SURRENDER_RED_LO, 999, UITheme.rgba(1, 1, 1, 0.16), 1, 24.0, 10.0)
 	local white = Color3.new(1, 1, 1)
 	t.SurrenderButton = {
 		styles = { normal = sn, hover = sh, pressed = sp, hover_pressed = sp, disabled = pd },
@@ -1741,9 +1728,9 @@ function UITheme.theme(): any
 			icon_hover_pressed_color = white,
 			icon_disabled_color = UITheme.TEXT_3,
 		},
-		font_weight = 800,
-		font_spacing = 2,
-		font_size = 17,
+		font_weight = 700,
+		font_spacing = 0.5,
+		font_size = 16,
 		h_separation = 10,
 	}
 	_theme = t
@@ -1778,7 +1765,7 @@ end
 
 --- Small upper-case caption ("TROOPS", "GOLD"...).
 function UITheme.caption(text: string, size: number?, color: any?): any
-	return UITheme.label(string.upper(text), size or 11, 700, if color ~= nil then color else UITheme.TEXT_3, 1)
+	return UITheme.label(string.upper(text), size or 11, 600, if color ~= nil then color else UITheme.TEXT_3, 0.5)
 end
 
 --- Only re-applies a colour that really changed (GDScript set_font_color).

@@ -126,9 +126,9 @@ function CrateButton._build(self)
 	new(
 		"UIStroke",
 		{
-			Color = Color3.fromRGB(70, 40, 6),
-			Thickness = 2,
-			Transparency = 0.2,
+			Color = Color3.fromRGB(255, 245, 210),
+			Thickness = 1.5,
+			Transparency = 0.45,
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		},
 		pill

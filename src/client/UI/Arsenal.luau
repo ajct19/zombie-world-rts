@@ -96,14 +96,14 @@ local GREEN_LIP = Color3.fromRGB(18, 108, 56)
 local GREEN_INK = Color3.fromRGB(12, 82, 42)
 local OWNED_GREEN = Color3.fromRGB(110, 230, 155)
 local WHITE = Color3.new(1, 1, 1)
-local MUTED = Color3.fromRGB(170, 182, 211)
-local ROW = Color3.fromRGB(24, 33, 58)
-local ROW_ON = Color3.fromRGB(38, 53, 90)
-local CHIP = Color3.fromRGB(38, 53, 90)
-local BAR_OFF = Color3.fromRGB(44, 58, 94)
-local BAR_LIP = Color3.fromRGB(28, 38, 64)
+local MUTED = Color3.fromRGB(190, 190, 198)
+local ROW = Color3.fromRGB(38, 39, 44)
+local ROW_ON = Color3.fromRGB(54, 56, 64)
+local CHIP = Color3.fromRGB(52, 54, 62)
+local BAR_OFF = Color3.fromRGB(58, 60, 68)
+local BAR_LIP = Color3.fromRGB(34, 35, 40)
 --- the dark a preview's ground fades into
-local NIGHT = Color3.fromRGB(8, 12, 26)
+local NIGHT = Color3.fromRGB(18, 19, 22)
 local ROBUX = "rbxasset://textures/ui/common/robux@3x.png"
 
 local function c3(hex: number): Color3

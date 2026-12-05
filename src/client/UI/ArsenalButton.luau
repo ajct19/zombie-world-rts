@@ -110,9 +110,9 @@ function ArsenalButton._build(self)
 	new(
 		"UIStroke",
 		{
-			Color = Color3.fromRGB(70, 40, 6),
-			Thickness = 2,
-			Transparency = 0.2,
+			Color = Color3.fromRGB(255, 245, 210),
+			Thickness = 1.5,
+			Transparency = 0.45,
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		},
 		pill
@@ -136,7 +136,7 @@ function ArsenalButton._build(self)
 	-- the Stars badge (top right of the shield)
 	local badge = new("Frame", {
 		Name = "Stars",
-		BackgroundColor3 = Color3.fromRGB(20, 28, 52),
+		BackgroundColor3 = Color3.fromRGB(32, 33, 38),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Visible = false,
 		ZIndex = 8,

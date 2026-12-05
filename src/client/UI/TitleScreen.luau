@@ -292,7 +292,7 @@ TitleScreen.DIFF_BLURB = {
 	"Aggressive AI that grows fast and hunts you early.",
 }
 
-local INK = Color3.new(0.01, 0.015, 0.05)
+local INK = Color3.fromRGB(12, 13, 16)
 
 --- Full-rect image node (radial gradient textures), alpha follows modulate.
 local function image_node(image: string, color: Color3?, alpha: number?)
@@ -324,19 +324,19 @@ local function vgrad_node(c: Color3, keys: { { number } })
 	return n
 end
 
---- Horizontal amber hairline fading to one side (tag lines).
+--- Horizontal hairline fading to one side (tag lines).
 local function tag_line(flip: boolean)
 	local g = Instance.new("Frame")
 	g.BorderSizePixel = 0
-	g.BackgroundColor3 = UITheme.AMBER
+	g.BackgroundColor3 = Color3.fromRGB(185, 240, 205)
 	local seq = if flip
-		then NumberSequence.new({ NumberSequenceKeypoint.new(0, 1 - 0.85), NumberSequenceKeypoint.new(1, 1) })
-		else NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 1 - 0.85) })
+		then NumberSequence.new({ NumberSequenceKeypoint.new(0, 1 - 0.55), NumberSequenceKeypoint.new(1, 1) })
+		else NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 1 - 0.55) })
 	UICtx.make("UIGradient", { Transparency = seq }, g)
 	local n = W.wrap(g)
 	n:set_mouse_filter(W.MOUSE_IGNORE)
 	n:_part(g, "BackgroundTransparency", 1.0)
-	n:set_min_size(Vector2.new(72, 2))
+	n:set_min_size(Vector2.new(64, 1))
 	n.size_flags_vertical = W.SHRINK_CENTER
 	return n
 end
@@ -452,8 +452,9 @@ function TitleScreen.new(c: any)
 		self.party_action:Fire(action, uid)
 	end
 	self:add_child(self._party)
-	self._lang_btn = UITheme.button(UICtx.t("lang_code") .. " / " .. UICtx.t("lang_next"), "GlassButton", "", 36.0)
+	self._lang_btn = UITheme.button(UICtx.t("lang_code") .. " / " .. UICtx.t("lang_next"), "ChipButton", "", 36.0)
 	self._lang_btn:set_font_size(13)
+	self._lang_btn:add_theme_color_override("font_color", UITheme.TEXT)
 	self._lang_btn.pressed:Connect(function()
 		self.lang_toggled:Fire()
 	end)
@@ -477,16 +478,16 @@ end
 
 function TitleScreen._build_backdrop(self)
 	local S = UICtx.shapes()
-	self._vignette = image_node(S.title_vignette, INK, 1.0)
+	self._vignette = image_node(S.title_vignette, INK, 0.45)
 	self._vignette:set_anchors_and_offsets_preset(W.PRESET_FULL_RECT)
 	self:add_child(self._vignette)
-	self._bottom_shade = vgrad_node(INK, { { 0, 0.0 }, { 1, 0.8 } })
+	self._bottom_shade = vgrad_node(INK, { { 0, 0.0 }, { 1, 0.52 } })
 	self._bottom_shade:set_anchors(0, 0.5, 1, 1)
 	self:add_child(self._bottom_shade)
-	self._top_shade = vgrad_node(Color3.new(0.005, 0.01, 0.035), { { 0, 0.92 }, { 0.55, 0.6 }, { 1, 0.0 } })
+	self._top_shade = vgrad_node(Color3.fromRGB(10, 12, 15), { { 0, 0.48 }, { 0.55, 0.18 }, { 1, 0.0 } })
 	self._top_shade:set_anchors(0, 0, 1, 0.5)
 	self:add_child(self._top_shade)
-	self._fade = W.ColorRect.new(UITheme.rgba(0.005, 0.008, 0.03, 0.72))
+	self._fade = W.ColorRect.new(UITheme.rgba(0.05, 0.055, 0.065, 0.65))
 	self._fade:set_mouse_filter(W.MOUSE_IGNORE)
 	self._fade:set_anchors_and_offsets_preset(W.PRESET_FULL_RECT)
 	self._fade:set_modulate_a(0.0)
@@ -498,27 +499,27 @@ function TitleScreen._build_head(self)
 	self._head = UITheme.vbox(0)
 	self._head:set_alignment(W.ALIGN_CENTER)
 	self:add_child(self._head)
-	self._emblem = UITheme.icon_rect("app_icon", 60.0, Color3.fromRGB(57, 255, 20))
+	self._emblem = UITheme.icon_rect("app_icon", 60.0, UITheme.BIO_EMERALD)
 	self._emblem.size_flags_horizontal = W.SHRINK_CENTER
 	self._head:add_child(self._emblem)
-	-- Biohazard glow behind the wordmark (placed after the shades, before the fade).
-	self._glow = image_node(S.title_glow, Color3.fromRGB(90, 255, 70), 0.85)
+	-- Soft emerald aura behind the wordmark (placed after the shades, before the fade).
+	self._glow = image_node(S.title_glow, Color3.fromRGB(72, 225, 120), 0.45)
 	self:add_child(self._glow)
 	self:move_child(self._glow, 3)
 
 	local word = GradientText.new("BIOFRONT", 120, 900)
-	word.spacing = 14
-	word.shadow = { color = Color3.new(0.0, 0.02, 0.08), alpha = 0.55, offset_y = 6, outline = 14 }
-	word:set_colors(Color3.fromRGB(230, 255, 215), Color3.fromRGB(57, 255, 20))
+	word.spacing = 10
+	word.shadow = { color = Color3.new(0, 0, 0), alpha = 0.34, offset_y = 4, outline = 6 }
+	word:set_colors(Color3.fromRGB(255, 255, 255), Color3.fromRGB(110, 242, 150))
 	word.size_flags_horizontal = W.SHRINK_CENTER
 	self._word = word
 	self._head:add_child(word)
 
-	self._tag_row = UITheme.hbox(16)
+	self._tag_row = UITheme.hbox(14)
 	self._tag_row:set_alignment(W.ALIGN_CENTER)
 	self._tag_l = tag_line(false)
 	self._tag_r = tag_line(true)
-	self._tag = UITheme.label(UICtx.t("title_tag"), 15, 600, Color3.new(0.86, 0.96, 0.88), 6)
+	self._tag = UITheme.label(UICtx.t("title_tag"), 15, 600, Color3.fromRGB(232, 242, 236), 4)
 	self._tag_row:add_child(self._tag_l)
 	self._tag_row:add_child(self._tag)
 	self._tag_row:add_child(self._tag_r)
@@ -527,7 +528,7 @@ end
 
 function TitleScreen._build_dock(self)
 	local ctx = self.ctx
-	self._dock = GlassPanel.new(20.0, 18.0, 18, true, 28)
+	self._dock = GlassPanel.new(22.0, 18.0, 24, true, 24)
 	self:add_child(self._dock)
 	local v = UITheme.vbox(12)
 	self._dock_v = v
@@ -810,9 +811,9 @@ function TitleScreen._lobby_card(self, index: number): { [string]: any }
 	card.pill.size_flags_vertical = W.SHRINK_CENTER
 	card.pill:add_theme_stylebox_override(
 		"panel",
-		UITheme.flat(UITheme.c(UITheme.CYAN, 0.16), 999, UITheme.c(UITheme.CYAN, 0.55), 1, 10.0, 3.0)
+		UITheme.flat(UITheme.ACCENT, 999, UITheme.rgba(1, 1, 1, 0.25), 1, 12.0, 4.0)
 	)
-	card.pill_l = UITheme.label("JOIN", 11, 800, UITheme.CYAN, 1)
+	card.pill_l = UITheme.label("JOIN", 11, 700, UITheme.WHITE, 0.5)
 	card.pill:add_child(card.pill_l)
 	mh:add_child(card.pill)
 	card.content = mh
@@ -867,7 +868,7 @@ function TitleScreen.join_failed(self)
 end
 
 function TitleScreen._build_queue(self)
-	self._queue = GlassPanel.new(26.0, 22.0, 18, true, 28)
+	self._queue = GlassPanel.new(26.0, 22.0, 24, true, 24)
 	self:add_child(self._queue)
 	local v = UITheme.vbox(10)
 	self._queue:add_child(v)
@@ -1268,7 +1269,7 @@ end
 --- The PLAY SOLO menu: map, difficulty and START (it takes the dock's place while open).
 function TitleScreen._build_solo_menu(self)
 	local T = UITheme
-	local p = GlassPanel.new(20.0, 18.0, 18, true, 28)
+	local p = GlassPanel.new(22.0, 18.0, 24, true, 24)
 	self._solo_panel = p
 	self._solo_open = false
 	self:add_child(p)

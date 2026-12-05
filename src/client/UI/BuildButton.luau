@@ -392,32 +392,32 @@ function BuildButton._redraw(self)
 	local locked = self._av.locked == true
 	local arsenal_locked = self._av.arsenal ~= nil
 	local nuke = R.is_nuke(self.kind)
-	local bg: any = UITheme.rgba(1, 1, 1, 0.035)
-	local border: any = UITheme.rgba(1, 1, 1, 0.07)
+	local bg: any = UITheme.rgba(1, 1, 1, 0.06)
+	local border: any = UITheme.rgba(1, 1, 1, 0.13)
 	if arsenal_locked then
-		bg = UITheme.c(UITheme.GOLD, 0.05)
-		border = UITheme.c(UITheme.GOLD, 0.28)
+		bg = UITheme.c(UITheme.GOLD, 0.08)
+		border = UITheme.c(UITheme.GOLD, 0.34)
 	end
 	if (self.kind == "biolab" or self.kind == "antidote") and ok then
-		bg = UITheme.c(UITheme.CYAN, 0.14)
+		bg = UITheme.c(UITheme.CYAN, 0.16)
 		border = UITheme.c(UITheme.CYAN, 0.55)
 	elseif self.kind == "curelab" and ok then
 		bg = UITheme.c(UITheme.VIOLET, 0.16)
 		border = UITheme.c(UITheme.VIOLET, 0.6)
 	elseif nuke and ok then
-		bg = UITheme.c(UITheme.RED, 0.07)
-		border = UITheme.c(UITheme.RED, 0.22)
+		bg = UITheme.c(UITheme.RED, 0.10)
+		border = UITheme.c(UITheme.RED, 0.30)
 	elseif self.kind == "reinforce" and rules:is_zombie_infected() and ok then
-		local bio_g = Color3.fromRGB(57, 255, 20)
-		bg = UITheme.c(bio_g, 0.14)
-		border = UITheme.c(bio_g, 0.65)
+		local bio_g = UITheme.BIO_EMERALD
+		bg = UITheme.c(bio_g, 0.18)
+		border = UITheme.c(bio_g, 0.68)
 	end
 	if self._hover then
-		bg = if not nuke then UITheme.rgba(1, 1, 1, 0.1) else UITheme.c(UITheme.RED, 0.16)
+		bg = if not nuke then UITheme.rgba(1, 1, 1, 0.14) else UITheme.c(UITheme.RED, 0.18)
 		border = UITheme.LINE_2
 	end
 	if self.button_pressed or (self._hover and self._down) then
-		bg = UITheme.rgba(1, 1, 1, 0.05)
+		bg = UITheme.rgba(1, 1, 1, 0.08)
 	end
 	if self.active then
 		bg = UITheme.c(UITheme.AMBER, 0.2)

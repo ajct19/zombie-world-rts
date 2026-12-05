@@ -1606,7 +1606,7 @@ function StyleView.render(self)
 			local c = e.slice or (e.feather + e.radius)
 			img.SliceCenter = Rect.new(c, c, e.size - c, e.size - c)
 			img.SliceScale = fpx / e.feather
-			img.ImageColor3 = Color3.new(0.0, 0.01, 0.04)
+			img.ImageColor3 = Color3.new(0.0, 0.0, 0.0)
 			img.Size = UDim2.fromOffset(w + 2 * fpx, h + 2 * fpx)
 			img.Position = UDim2.fromOffset(ox - fpx, oy - fpx + st.shadow.offset_y * s)
 			img.ZIndex = z

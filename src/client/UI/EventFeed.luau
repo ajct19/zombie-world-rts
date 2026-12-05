@@ -517,13 +517,11 @@ function EventFeed._alliance_row(self, key: number, o: any, spec: { [string]: an
 		b.icon_alignment = W.ALIGN_CENTER
 	end
 	-- Icon-only buttons: the theme's wide text margins would leave no room for the icon.
-	local acc = T.flat(T.AMBER, T.R_MD, T.CLEAR, 0, 4.0, 4.0)
-	acc.bw_bottom = 3
-	acc.border = T.to_rgba(T.AMBER_LO)
+	local acc = T.flat(T.AMBER, 999, T.rgba(1, 1, 1, 0.22), 1, 4.0, 4.0)
 	local acc_h = T.dup(acc)
 	acc_h.bg = T.to_rgba(T.AMBER_HI)
-	local dec = T.flat(T.FILL, T.R_MD, T.LINE, 1, 4.0, 4.0)
-	local dec_h = T.flat(T.FILL_2, T.R_MD, T.LINE_2, 1, 4.0, 4.0)
+	local dec = T.flat(T.FILL, 999, T.LINE, 1, 4.0, 4.0)
+	local dec_h = T.flat(T.FILL_2, 999, T.LINE_2, 1, 4.0, 4.0)
 	for _, st in ipairs(W.BUTTON_STATES) do
 		local hot = st ~= "normal" and st ~= "disabled"
 		accept:add_theme_stylebox_override(st, if hot then acc_h else acc)
