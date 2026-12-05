@@ -562,6 +562,9 @@ function SimStructures.install(C)
 		if kind < 0 or t < 0 or t >= self.N then
 			return false
 		end
+		if (kind == Defs.S_ANTIDOTE or kind == Defs.S_CURELAB) and (self.game_mode ~= "zombie" or self:is_infected(id)) then
+			return false
+		end
 		-- the Arsenal's structures need their unlock (SimArsenal)
 		if not self:has_unlock(id, Defs.STRUCT_UNLOCK[kind] or 0) then
 			self:msg(id, Defs.MSG_INFO, string.format("Unlock %s in the Arsenal first", struct_title(kind)))
@@ -631,7 +634,7 @@ function SimStructures.install(C)
 			s.up_tick = self.tick
 		end
 		self:ev({ Ev.STRUCT_LEVEL, s.sid, s.level, s.active_tick })
-		if s.kind == S_SAM or s.kind == S_SILO then
+		if s.kind == S_SAM or s.kind == S_SILO or s.kind == Defs.S_ANTIDOTE then
 			table.insert(s.shots, self.tick)
 			self:ev({ Ev.STRUCT_SHOTS, s.sid, table.clone(s.shots) })
 		end

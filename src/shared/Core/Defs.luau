@@ -34,7 +34,16 @@ Defs.KIND_NATION = 0
 Defs.KIND_TRIBE = 1
 Defs.KIND_HUMAN = 2
 Defs.KIND_ZOMBIE = 3
+Defs.TEAM_COALITION = 1
 Defs.TEAM_ZOMBIE = 250
+Defs.COALITION_BOT_NAMES = {
+	"Cmdr. Vega",
+	"Cmdr. Frost",
+	"Cmdr. Koval",
+	"Cmdr. Sato",
+	"Cmdr. Reyes",
+	"Cmdr. Novak",
+}
 
 Defs.ZOMBIE_COLOR_PRIMARY = 0x39FF14FF
 Defs.ZOMBIE_COLORS = { 0x39FF14FF, 0x2CE64BFF, 0x57FF28FF, 0x1FD15FFF, 0x7CFF1EFF }
@@ -56,8 +65,23 @@ Defs.S_SILO = 5
 Defs.S_ARTILLERY = 6
 Defs.S_AIRFIELD = 7
 Defs.S_RAILGUN = 8
-Defs.STRUCT_KIND_COUNT = 9
-Defs.STRUCT_NAMES = { [0] = "city", "port", "factory", "defense", "sam", "silo", "artillery", "airfield", "railgun" }
+-- BioFront Zombie Plague Coalition structures (unlocked for all uninfected commanders in zombie mode)
+Defs.S_ANTIDOTE = 9
+Defs.S_CURELAB = 10
+Defs.STRUCT_KIND_COUNT = 11
+Defs.STRUCT_NAMES = {
+	[0] = "city",
+	"port",
+	"factory",
+	"defense",
+	"sam",
+	"silo",
+	"artillery",
+	"airfield",
+	"railgun",
+	"biolab",
+	"curelab",
+}
 Defs.STRUCT_TITLES = {
 	[0] = "City",
 	"Port",
@@ -68,6 +92,8 @@ Defs.STRUCT_TITLES = {
 	"Artillery",
 	"Airfield",
 	"Railgun",
+	"Antidote Center",
+	"Cure Lab",
 }
 
 -- Unit kinds
@@ -89,8 +115,20 @@ Defs.N_SCATTER = 5
 Defs.N_SHELL = 6
 Defs.N_AIRSTRIKE = 7
 Defs.N_SLUG = 8
-Defs.NUKE_KIND_COUNT = 9
-Defs.NUKE_NAMES = { [0] = "atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug" }
+Defs.N_ANTIDOTE = 9
+Defs.NUKE_KIND_COUNT = 10
+Defs.NUKE_NAMES = {
+	[0] = "atom",
+	"hydrogen",
+	"mirv",
+	"warhead",
+	"mega",
+	"scatter",
+	"shell",
+	"airstrike",
+	"slug",
+	"antidote",
+}
 Defs.NUKE_TITLES = {
 	[0] = "Atom Bomb",
 	"Hydrogen Bomb",
@@ -101,6 +139,7 @@ Defs.NUKE_TITLES = {
 	"Artillery Shell",
 	"Air Strike",
 	"Railgun Slug",
+	"Antidote Drop",
 }
 
 -- Arsenal unlocks an owner holds (Sim.o_unlock bit mask; Data/Arsenal names them). Without its bit
@@ -116,8 +155,8 @@ Defs.UNLOCK = {
 }
 Defs.UNLOCK_ALL = 127
 --- The unlock a structure kind (Defs.S_*) / a munition (Defs.N_*) needs: 0 = none.
-Defs.STRUCT_UNLOCK = { [0] = 0, 0, 0, 0, 0, 0, 8, 16, 32 }
-Defs.NUKE_UNLOCK = { [0] = 0, 0, 0, 0, 1, 2, 8, 16, 32 }
+Defs.STRUCT_UNLOCK = { [0] = 0, 0, 0, 0, 0, 0, 8, 16, 32, 0, 0 }
+Defs.NUKE_UNLOCK = { [0] = 0, 0, 0, 0, 1, 2, 8, 16, 32, 0 }
 
 -- Tile flags (GameState.flags / delta "flags")
 Defs.F_FALLOUT = 1

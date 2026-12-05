@@ -416,6 +416,9 @@ function SimAI:_think_nation(sim, id: number)
 	if due then
 		self:_maybe_spawn_warship(sim, id)
 		self:_counter_infestation(sim, id)
+		if sim.game_mode == "zombie" and sim.o_bot[id] == 1 and not sim:is_infected(id) then
+			self:_consider_antidote(sim, id)
+		end
 	end
 	if not warred and sim.sc_neutral == 0 then
 		self:_consider_boat(sim, id, age)
@@ -535,7 +538,12 @@ function SimAI:_consider_war(sim, id: number, fill: number, age: number): boolea
 			s *= 1.35
 		end
 		if sim:is_infected(p) then
-			s *= 1.65
+			if sim.o_bot[id] == 1 then
+				s *= 1.35
+			else
+				local out_age = sim.tick - (sim.outbreak_tick or 0)
+				s *= if at_war then 1.0 elseif out_age < 1200 then 0.25 else 0.75
+			end
 		end
 		if at_war then
 			s *= 1.2
@@ -592,6 +600,39 @@ function SimAI:_boat_at(sim, id: number, tile: number, ratio: number): boolean
 	return ok
 end
 
+function SimAI:_consider_antidote(sim, id: number)
+	if sim.o_scount[id * 16 + Defs.S_ANTIDOTE] <= 0 or sim.o_gold[id] < 60000 then
+		return
+	end
+	local reach = sim.R.launch_range(Defs.N_ANTIDOTE)
+	local reach2 = reach * reach
+	local reload = Rules.RELOAD_TICKS[Defs.S_ANTIDOTE] or 350
+	local range_d2 = sim.range_d2
+	local centers = {}
+	for _, s in sim:structs_of(id, Defs.S_ANTIDOTE) do
+		if s.active and sim:ready_missiles(s, reload) > 0 then
+			table.insert(centers, s.tile)
+		end
+	end
+	if #centers == 0 then
+		return
+	end
+	for zid = 1, sim.owner_total do
+		if sim.o_alive[zid] == 1 and sim:is_infected(zid) then
+			local ht = sim.o_hive_tile[zid]
+			if ht >= 0 and (sim.o_hive_frozen_until[zid] or 0) <= sim.tick then
+				for _, ct in centers do
+					if range_d2(ct, ht) <= reach2 then
+						if sim:launch_nuke(id, "antidote", ht) then
+							return
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
 function SimAI:register_zombie(sim, id: number)
 	self.next_think[id] = sim.tick + 1
 	self.next_attack[id] = sim.tick + 2
@@ -640,8 +681,14 @@ function SimAI:_think_zombie(sim, id: number)
 		local score = contact * (cur_troops / math.max(o_troops[p], 1200.0))
 		if o_kind[p] == KIND_TRIBE then
 			score *= 2.2
-		elseif sim:vaccine_active(p) then
-			score *= 0.65
+		else
+			local clabs = sim.o_alevel[p * 16 + Defs.S_CURELAB] or 0
+			if clabs > 0 then
+				score *= 1.8 + 0.4 * clabs
+			end
+			if sim:vaccine_active(p) then
+				score *= 0.65
+			end
 		end
 		table.insert(candidates, { id = p, score = score })
 	end

@@ -5,10 +5,12 @@
 -- framing, so size the ImageLabel to the Godot px). app_icon is full colour (512×512), do not tint.
 return {
 	alliance = "rbxassetid://120076017928031",
+	antidote = "rbxassetid://97597884564003",
 	app_icon = "rbxassetid://132840774674717",
 	atom = "rbxassetid://136929909210131",
 	attack = "rbxassetid://105254872492310",
 	betray = "rbxassetid://104027126885899",
+	biolab = "rbxassetid://135560915268137",
 	boat = "rbxassetid://106915382667373",
 	check = "rbxassetid://90859036122491",
 	chevron = "rbxassetid://90041071581565",
@@ -16,6 +18,7 @@ return {
 	clock = "rbxassetid://114468089690918",
 	close = "rbxassetid://85937527651834",
 	crown = "rbxassetid://74637785185166",
+	curelab = "rbxassetid://120582088853438",
 	defense = "rbxassetid://131652922384464",
 	donate = "rbxassetid://74389819274782",
 	exit = "rbxassetid://99233908431291",

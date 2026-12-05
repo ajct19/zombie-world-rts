@@ -283,14 +283,14 @@ function SimAIEconomy.install(C)
 	-- has its perceived cost and a place for it. True when something was ordered.
 	function C:_spawn_structure(sim, id: number, kind: number, cities: number, threat: number): boolean
 		local gold = sim.o_gold[id]
-		local cost = Rules.build_cost_kind(kind, sim:cost_count(id, kind))
+		local cost = Rules.build_cost_kind(kind, sim:cost_count(id, kind), sim.game_mode)
 		-- Perceived cost: inflate by owned count until the MIRV + hydrogen stockpile is reached
 		-- (never before the third city).
 		local perceived = cost
-		if kind ~= S_DEFENSE and cities >= E.CITIES_BEFORE_SAVING then
+		if kind ~= S_DEFENSE and kind ~= Defs.S_ANTIDOTE and kind ~= Defs.S_CURELAB and cities >= E.CITIES_BEFORE_SAVING then
 			local save_up = Rules.nuke_cost("mirv", sim.mirvs_launched) + Rules.nuke_cost("hydrogen")
 			if gold < save_up then
-				perceived = cost * (1.0 + PERCEIVED_COST_STEP[kind] * sim:struct_levels(id, kind))
+				perceived = cost * (1.0 + (PERCEIVED_COST_STEP[kind] or 1.0) * sim:struct_levels(id, kind))
 			end
 		end
 		if gold < perceived then
@@ -341,12 +341,35 @@ function SimAIEconomy.install(C)
 			end
 			return
 		end
+		-- Zombie Plague Coalition bot-commanders: build an Antidote Center on their continent, and mid/late-game Cure Lab support.
+		if sim.game_mode == "zombie" and sim.o_bot[id] == 1 and not sim:is_infected(id) and sim.outbreak_spawned then
+			if cities >= 1 and sim:struct_count(id, Defs.S_ANTIDOTE) == 0 and sim.o_gold[id] >= 160000 then
+				if self:_spawn_structure(sim, id, Defs.S_ANTIDOTE, cities, threat) then
+					self.last_build[id] = sim.tick
+					return
+				end
+			end
+			local cure_age = if sim.zombie_role == "infected" then 3600 else 5400
+			local max_team_labs = if sim.zombie_role == "infected" then 3 else 1
+			if age >= cure_age and cities >= 2 and sim:struct_count(id, Defs.S_CURELAB) == 0 and sim.o_gold[id] >= 550000 then
+				local team_labs = 0
+				for p = 1, sim.owner_total do
+					if sim.o_alive[p] == 1 and not sim:is_infected(p) then
+						team_labs += sim:struct_count(p, Defs.S_CURELAB)
+					end
+				end
+				if team_labs < max_team_labs and self:_spawn_structure(sim, id, Defs.S_CURELAB, cities, threat) then
+					self.last_build[id] = sim.tick
+					return
+				end
+			end
+		end
 		-- The very first structure is a port; without a coast a factory, on a crowded map only.
 		if self.crowded_first[id] == 0 then
 			local coastal = sim.o_coast[id] > 0
 			if (coastal and E.PORT_FIRST) or self:_crowded_map(sim) then
 				local first = if coastal then S_PORT else S_FACTORY
-				if sim.o_gold[id] >= Rules.build_cost_kind(first, sim:cost_count(id, first)) then
+				if sim.o_gold[id] >= Rules.build_cost_kind(first, sim:cost_count(id, first), sim.game_mode) then
 					-- (with the gold and still nothing built: there is no place for it, cities then)
 					self.crowded_first[id] = 1
 					if self:_spawn_structure(sim, id, first, cities, threat) then

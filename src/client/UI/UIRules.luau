@@ -52,6 +52,9 @@ UIRules.HOTKEYS = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" }
 UIRules.ARSENAL_BUILD = { "artillery", "airfield", "railgun" }
 UIRules.ARSENAL_NUKES = { "mega", "scatter", "airstrike", "slug" }
 UIRules.ARSENAL = { "artillery", "airfield", "railgun", "mega", "scatter", "airstrike", "slug", "reinforce" }
+UIRules.ZOMBIE_BUILD = { "biolab", "curelab" }
+UIRules.ZOMBIE_NUKES = { "antidote" }
+UIRules.ZOMBIE_SLOTS = { "biolab", "curelab", "antidote" }
 
 UIRules.TITLES = {
 	city = "City",
@@ -72,6 +75,9 @@ UIRules.TITLES = {
 	airstrike = "Air Strike",
 	slug = "Railgun Shot",
 	reinforce = "Reinforcements",
+	biolab = "Antidote Center",
+	curelab = "Cure Research Lab",
+	antidote = "Antidote Drop",
 }
 UIRules.SHORT = {
 	city = "City",
@@ -92,6 +98,9 @@ UIRules.SHORT = {
 	airstrike = "Strike",
 	slug = "Slug",
 	reinforce = "Troops",
+	biolab = "Bio-Hub",
+	curelab = "Cure Lab",
+	antidote = "Antidote",
 }
 UIRules.BLURBS = {
 	city = "Raises your troop cap by {city}. Joins the road network.",
@@ -112,6 +121,9 @@ UIRules.BLURBS = {
 	airstrike = "Bombs a {air_blast}-tile circle: kills troops and wrecks structures. No SAM can stop it.",
 	slug = "A slug that takes a level off every structure it hits. Nothing intercepts it.",
 	reinforce = "Brings a fifth of your troop cap at once. Ready again every {rein_s} s.",
+	biolab = "Dispatches Antidote transports anywhere within {anti_r} tiles. Reloads in {anti_s} s (+1 slot per upgrade).",
+	curelab = "Passively synthesizes the Global Cure (+{cure_rate}%/min; 100% wins the match for the Coalition). Guard it from the Horde!",
+	antidote = "Flies from a ready Antidote Center ({anti_r}-tile reach): purges infected land, cuts -35% Horde troops, freezes ☣ Bio-Hives 25s & deals 1/3 Hive HP.",
 }
 
 --- Godot String.format({key: value}): replaces {key} placeholders.
@@ -147,6 +159,10 @@ function UIRules.blurb(kind: string): string
 		scat_lo = tostring(R.SCATTER_MIN),
 		scat_hi = tostring(R.SCATTER_MAX),
 		rein_s = tostring(R.REINFORCE_COOLDOWN_TICKS // Defs.TICK_RATE),
+		anti_r = tostring(Defs.round(R.launch_range(Defs.N_ANTIDOTE))),
+		anti_s = tostring((R.RELOAD_TICKS[Defs.S_ANTIDOTE] or 350) // Defs.TICK_RATE),
+		anti_blast = tostring(Defs.round(R.NUKE_RADIUS[Defs.N_ANTIDOTE] or 14)),
+		cure_rate = string.format("%.1f", (if type(R.cure_rate_per_sec) == "function" then R.cure_rate_per_sec(1) else 0.085) * 60),
 	})
 end
 
@@ -196,12 +212,8 @@ function UIRules.title_of(self: any, kind: string): string
 	if kind == "reinforce" and self:is_zombie_infected() then
 		return I18n().t("spore_title")
 	end
-	if self:is_zombie_survivor() then
-		if kind == "defense" then
-			return I18n().t("bunker_title")
-		elseif kind == "reinforce" then
-			return I18n().t("vaccine_title")
-		end
+	if self:is_zombie_survivor() and kind == "defense" then
+		return I18n().t("bunker_title")
 	end
 	local key = "unit_" .. kind .. "_title"
 	local loc = I18n().t(key)
@@ -212,12 +224,8 @@ function UIRules.short_of(self: any, kind: string): string
 	if kind == "reinforce" and self:is_zombie_infected() then
 		return I18n().t("spore_short")
 	end
-	if self:is_zombie_survivor() then
-		if kind == "defense" then
-			return I18n().t("bunker_short")
-		elseif kind == "reinforce" then
-			return I18n().t("vaccine_short")
-		end
+	if self:is_zombie_survivor() and kind == "defense" then
+		return I18n().t("bunker_short")
 	end
 	local key = "unit_" .. kind .. "_short"
 	local loc = I18n().t(key)
@@ -228,19 +236,15 @@ function UIRules.blurb_of(self: any, kind: string): string
 	if kind == "reinforce" and self:is_zombie_infected() then
 		return I18n().t("spore_blurb")
 	end
-	if self:is_zombie_survivor() then
-		if kind == "defense" then
-			return I18n().t("bunker_blurb")
-		elseif kind == "reinforce" then
-			return I18n().t("vaccine_blurb")
-		end
+	if self:is_zombie_survivor() and kind == "defense" then
+		return I18n().t("bunker_blurb")
 	end
 	return UIRules.blurb(kind)
 end
 
 --- True when `kind` is an Arsenal kind the player hasn't unlocked.
 function UIRules.arsenal_locked(self: any, kind: string): boolean
-	if kind == "reinforce" and (self:is_zombie_survivor() or self:is_zombie_infected()) then
+	if kind == "reinforce" and self:is_zombie_infected() then
 		return false
 	end
 	local it = Arsenal().item_for(kind)
@@ -251,9 +255,9 @@ function UIRules.arsenal_locked(self: any, kind: string): boolean
 	return not (s ~= nil and type(s.has_unlock) == "function" and s:has_unlock(it.key))
 end
 
---- A strike: a munition its own structure fires (an Air Strike, a Railgun shot), not a silo.
+--- A strike: a munition its own structure fires (an Air Strike, a Railgun shot, an Antidote Drop), not a silo.
 function UIRules.is_strike(kind: string): boolean
-	return kind == "airstrike" or kind == "slug"
+	return kind == "airstrike" or kind == "slug" or kind == "antidote"
 end
 
 --- The structure kind (Defs.S_*) a nuke / strike kind leaves from.
@@ -286,6 +290,7 @@ function UIRules.is_nuke(kind: string): boolean
 		or kind == "scatter"
 		or kind == "airstrike"
 		or kind == "slug"
+		or kind == "antidote"
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -573,7 +578,7 @@ end
 function UIRules.cost(self: any, kind: string): number
 	local ctx = self.ctx
 	if kind == "reinforce" then
-		return if (self:is_zombie_survivor() or self:is_zombie_infected()) then 0 else Rules().REINFORCE_COST
+		return if self:is_zombie_infected() then 0 else Rules().REINFORCE_COST
 	end
 	if ctx.state == nil then
 		return UIRules.rules_cost(kind, 0)
@@ -663,21 +668,30 @@ function UIRules.availability(self: any, kind: string): { [string]: any }
 		out.locked = true
 		return out
 	end
+	if (kind == "biolab" or kind == "curelab" or kind == "antidote") and not self:is_zombie_survivor() then
+		out.reason = I.t("avail_unavailable")
+		out.locked = true
+		return out
+	end
 	if UIRules.is_nuke(kind) then
-		-- the structure it leaves from: a silo, or (strikes) an airfield / a railgun
+		-- the structure it leaves from: a silo, or (strikes) an airfield / a railgun / an Antidote Center
 		local lk = UIRules.launcher(kind)
 		local title = I.struct_title(lk, self:is_zombie_survivor())
 		if self:struct_count(lk) == 0 then
 			out.reason = if lk == Defs.S_SILO
 				then I.t("avail_req_silo")
 				elseif lk == Defs.S_AIRFIELD then I.t("avail_req_airfield")
+				elseif lk == Defs.S_ANTIDOTE then I.t("avail_req_biolab")
 				else I.t("avail_req_unit", title)
 			out.locked = true
 			return out
 		end
 		local act, _, soon = self:active_structs(lk)
 		if act == 0 then
-			local what = if lk == Defs.S_SILO then I.t("unit_silo_short") else title
+			local what = if lk == Defs.S_SILO
+				then I.t("unit_silo_short")
+				elseif lk == Defs.S_ANTIDOTE then I.t("unit_biolab_short")
+				else title
 			out.reason = I.t("avail_under_const", what, T().fmt_time(math.ceil(soon)))
 			out.locked = true
 			return out
@@ -687,7 +701,12 @@ function UIRules.availability(self: any, kind: string): { [string]: any }
 			if ready == 0 then
 				out.reason = string.format(
 					"%s · %s",
-					I.t(if lk == Defs.S_AIRFIELD then "avail_airfield_loading" else "avail_railgun_loading"),
+					I.t(
+						if lk == Defs.S_AIRFIELD
+							then "avail_airfield_loading"
+							elseif lk == Defs.S_ANTIDOTE then "avail_biolab_loading"
+							else "avail_railgun_loading"
+					),
 					T().fmt_time(math.ceil(wait))
 				)
 				return out
@@ -700,7 +719,7 @@ function UIRules.availability(self: any, kind: string): { [string]: any }
 			out.reason = I.t("avail_ready_in", T().fmt_time(math.ceil(wait / Defs.TICK_RATE)))
 			return out
 		end
-		if not self:is_zombie_survivor() and not self:is_zombie_infected() and Rules().reinforce_troops(o.troops or 0, o.max_troops or 0) <= 0 then
+		if not self:is_zombie_infected() and Rules().reinforce_troops(o.troops or 0, o.max_troops or 0) <= 0 then
 			out.reason = I.t("avail_cap_full")
 			return out
 		end
@@ -738,7 +757,7 @@ end
 
 --- Structure kinds an own structure of the same kind upgrades instead of a new build (defense posts
 --- are not upgradable).
-UIRules.UPGRADABLE = { "city", "port", "factory", "sam", "silo" }
+UIRules.UPGRADABLE = { "city", "port", "factory", "sam", "silo", "biolab", "curelab" }
 
 --- Bulk menus (four fixed slots: x1, two steps, then the most the
 --- player can do right now): structure upgrades x1 / x5 / x10 / xMax, atom bombs x1 / x2 / x5 / xMax
@@ -794,7 +813,12 @@ function UIRules.bulk_max(self: any, kind: string): number
 	local gold = if o ~= nil then (tonumber(o.gold) or 0) else 0
 	local cap = UIRules.MAX_BULK
 	if UIRules.is_nuke(kind) then
-		cap = math.min(cap, self:ready_missiles())
+		if kind == "antidote" then
+			local r0, _ = self:ready_launchers(Defs.S_ANTIDOTE)
+			cap = math.min(cap, r0)
+		else
+			cap = math.min(cap, self:ready_missiles())
+		end
 	end
 	local max = 0
 	for n = 1, cap do
@@ -1004,6 +1028,18 @@ function UIRules._placement_exact(self: any, kind: string, tile: number): { [str
 	local map = s.map
 	local own = s:tile_owner(tile)
 	local me = ctx:me()
+	if kind == "antidote" then
+		if not map:is_contestable(tile) then
+			out.reason = I.t("antidote_place_hint")
+			return out
+		end
+		if not self:in_reach(Defs.S_ANTIDOTE, Defs.N_ANTIDOTE, tile) then
+			out.reason = I.t("aim_out_biolab")
+			return out
+		end
+		out.ok = true
+		return out
+	end
 	if UIRules.is_nuke(kind) then
 		if own == me and own ~= 0 then
 			out.reason = I.t("aim_own_land")
@@ -1365,6 +1401,11 @@ function UIRules.radial_items(self: any, tile: number): { { [string]: any } }
 		local sub = {}
 		-- (the Arsenal's structures the player has unlocked come after the others)
 		local build_kinds = table.clone(UIRules.BUILD_KINDS)
+		if self:is_zombie_survivor() then
+			for _, k in UIRules.ZOMBIE_BUILD do
+				table.insert(build_kinds, k)
+			end
+		end
 		for _, k in UIRules.ARSENAL_BUILD do
 			if not self:arsenal_locked(k) then
 				table.insert(build_kinds, k)
@@ -1396,6 +1437,9 @@ function UIRules.radial_items(self: any, tile: number): { { [string]: any } }
 	-- what can be launched at the tile: the bombs with a silo, and the Arsenal's munitions the player
 	-- has unlocked (a strike with its own structure)
 	local launch_kinds = {}
+	if playing and me ~= 0 and self:is_zombie_survivor() and land and self:struct_count(Defs.S_ANTIDOTE) > 0 then
+		table.insert(launch_kinds, "antidote")
+	end
 	if playing and own ~= me and me ~= 0 then
 		local kinds = table.clone(UIRules.NUKE_KINDS)
 		for _, k in UIRules.ARSENAL_NUKES do

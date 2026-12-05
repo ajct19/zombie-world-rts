@@ -277,6 +277,13 @@ function CommandBar._build_sections(self)
 
 	-- The Arsenal: a slot for each of its kinds (in the row only once unlocked, see _arrange_slots)
 	-- and the gold SHOP slot that closes the row
+	for _, k in ipairs(R.ZOMBIE_SLOTS) do
+		local b = BuildButton.new(ctx, k, "")
+		b.chosen:Connect(function(kind: string)
+			self.build_chosen:Fire(kind)
+		end)
+		self.buttons[k] = b
+	end
 	for _, k in ipairs(R.ARSENAL) do
 		local b = BuildButton.new(ctx, k, "")
 		b.chosen:Connect(function(kind: string)
@@ -496,6 +503,11 @@ end
 function CommandBar._unlocked_arsenal(self): { string }
 	local out = {}
 	local rules = self.ctx.rules
+	if rules ~= nil and rules:is_zombie_survivor() then
+		for _, k in ipairs(UIRules().ZOMBIE_SLOTS) do
+			table.insert(out, k)
+		end
+	end
 	for _, k in ipairs(UIRules().ARSENAL) do
 		if rules ~= nil and not rules:arsenal_locked(k) then
 			table.insert(out, k)
@@ -542,28 +554,46 @@ end
 --- Nuke slots live either at the end of the build row or on their own second row. The unlocked
 --- Arsenal kinds follow them, and the SHOP slot closes whichever row they are in.
 function CommandBar._arrange_slots(self, two_rows: boolean)
+	local R = UIRules()
 	local nukes = { self.buttons["atom"], self.buttons["hydrogen"], self.buttons["mirv"] }
 	for _, n in ipairs(nukes) do
 		self:_detach(n)
 	end
 	self:_detach(self._nuke_wrap)
 	self:_detach(self._arsenal_wrap)
-	for _, k in ipairs(UIRules().ARSENAL) do
+	for _, k in ipairs(R.ZOMBIE_SLOTS) do
+		self:_detach(self.buttons[k])
+	end
+	for _, k in ipairs(R.ARSENAL) do
 		self:_detach(self.buttons[k])
 	end
 	local unlocked = self:_unlocked_arsenal()
 	self._arsenal_sig = table.concat(unlocked, ",")
+	local rules = self.ctx.rules
+	local z_surv = rules ~= nil and rules:is_zombie_survivor()
+	if z_surv then
+		for _, k in ipairs(R.ZOMBIE_BUILD) do
+			self._builds:add_child(self.buttons[k])
+		end
+	end
 	local row = self._builds
 	if two_rows then
 		row = self._builds2
 	else
 		self._builds:add_child(self._nuke_wrap)
 	end
+	if z_surv then
+		for _, k in ipairs(R.ZOMBIE_NUKES) do
+			row:add_child(self.buttons[k])
+		end
+	end
 	for _, n in ipairs(nukes) do
 		row:add_child(n)
 	end
-	for _, k in ipairs(unlocked) do
-		row:add_child(self.buttons[k])
+	for _, k in ipairs(R.ARSENAL) do
+		if rules ~= nil and not rules:arsenal_locked(k) then
+			row:add_child(self.buttons[k])
+		end
 	end
 	row:add_child(self._arsenal_wrap)
 end

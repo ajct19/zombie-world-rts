@@ -294,7 +294,10 @@ function TopStatus._fix_widths(self)
 	self._phase.parent:set_min_size(Vector2.new(w_block, 0))
 	self._grace_row:set_min_size(Vector2.new(w_block, self._phase:get_combined_minimum_size().Y))
 	local bar_w = self._bar.custom_minimum_size.X
-	local w_you = math.max(T.text_width("You lead · 88.88%", ws, 600), T.text_width("Вы лидер · 88.88%", ws, 600)) + 2.0
+	local w_you = math.max(
+		T.text_width("Team leads · 88.88%", ws, 600),
+		T.text_width("Коалиция · 88.88%", ws, 600)
+	) + 4.0
 	T.fix_width(self._you, w_you, W.ALIGN_LEFT, false)
 	local lead_w = math.max(40.0, bar_w - w_you - 12.0 - 9.0 - 12.0 - 18.0)
 	T.fix_width(self._lead, lead_w, W.ALIGN_LEFT, false)
@@ -419,9 +422,9 @@ function TopStatus.refresh(self)
 		T.set_font_color(self._goal, Color3.fromRGB(92, 255, 84))
 		self._bar.goal = Rules.ZOMBIE_WIN_SHARE or 0.8
 	elseif is_zombie then
-		self._goal:set_text(I18n.t("top_goal_zombie", math.floor(Rules.WIN_SHARE * 100 + 0.5)))
+		self._goal:set_text(I18n.t("top_goal_zombie"))
 		T.set_font_color(self._goal, T.GOLD)
-		self._bar.goal = Rules.WIN_SHARE
+		self._bar.goal = Rules.ZOMBIE_WIN_SHARE or 0.75
 	else
 		self._goal:set_text(I18n.t("top_goal", math.floor(Rules.WIN_SHARE * 100 + 0.5)))
 		T.set_font_color(self._goal, T.GOLD)
@@ -466,9 +469,12 @@ function TopStatus.refresh(self)
 	else
 		self._lead_box:set_visible(false)
 	end
-	-- a team game: the team's land together, and the team ahead
+	-- a team game: the team's land together, and the team ahead (in Zombie mode keep the Bio-Horde green marker too!)
 	if type(s.is_team_game) == "function" and s:is_team_game() then
 		self:_refresh_teams(me)
+		if is_zombie and not me_inf and type(s.infected_tiles) == "function" and s:infected_tiles() > 0 then
+			table.insert(self._bar.markers, { v = ctx:team_share(Defs.TEAM_ZOMBIE), color = Color3.fromRGB(57, 255, 20) })
+		end
 	end
 	self._bar:queue_redraw()
 	if ctx.compact then
@@ -518,20 +524,24 @@ function TopStatus._refresh_hive_btn(self)
 		return
 	end
 	local cure = math.floor(tonumber(s.cure_pct) or 0)
+	local labs = if type(s.active_cure_lab_levels) == "function" then s:active_cure_lab_levels() else 0
 	local w = tonumber(s.wave_num) or 0
 	local next_t = tonumber(s.next_wave_tick) or 0
 	local now = self.ctx:render_tick()
 	local Rules = UITheme.core("Rules")
 	local waves_halted = cure >= (Rules.CURE_NO_WAVES_PCT or 66)
+	local cure_str = if labs > 0
+		then I18n.t("top_cure_labs_fmt", cure, labs)
+		else I18n.t("top_cure_nolabs_fmt", cure)
 	if count == 0 then
-		self._hive_btn:set_text(I18n.t("top_hives_remnants", cure))
+		self._hive_btn:set_text(I18n.t("top_hives_remnants", cure_str))
 	elseif waves_halted then
-		self._hive_btn:set_text(I18n.t("top_hives_cure_only", count, cure))
+		self._hive_btn:set_text(I18n.t("top_hives_cure_only", count, cure_str))
 	elseif w > 0 and next_t > now then
 		local rem = math.max(1, math.ceil((next_t - now) / Defs.TICK_RATE))
-		self._hive_btn:set_text(I18n.t("top_hives_btn", count, cure, w, UITheme.fmt_time(rem)))
+		self._hive_btn:set_text(I18n.t("top_hives_btn", count, cure_str, w, UITheme.fmt_time(rem)))
 	else
-		self._hive_btn:set_text(I18n.t("top_hives_only", count, cure))
+		self._hive_btn:set_text(I18n.t("top_hives_only", count, cure_str))
 	end
 	local h_top = self.panel:get_rect().Max.Y + 6.0
 	self._hive_btn.offset_top = h_top
@@ -568,11 +578,13 @@ function TopStatus._refresh_teams(self, me: number)
 		return
 	end
 	if mine ~= 0 then
+		local tlbl = ctx:team_label(mine)
 		self._you:set_text(
 			if ctx.compact
 				then string.format("#%d · %s", rank, T.fmt_pct(share))
+				elseif s.game_mode == "zombie" then string.format("%s · %s", tlbl, T.fmt_pct(share))
 				elseif rank == 1 then I18n.t("top_team_leads", T.fmt_pct(share))
-				else string.format("%s %s", ctx:team_label(mine), T.fmt_pct(share))
+				else string.format("%s %s", tlbl, T.fmt_pct(share))
 		)
 	end
 	local top = teams[1]

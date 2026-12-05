@@ -13,8 +13,8 @@ return {
 	shapes_one = { id = "rbxassetid://114493667084920", cell = 112, cols = 9 },
 	--- per structure kind (index kind + 1): the plate's size (x StructureLayer.ICON_SIZE) and the share
 	--- of it the glyph spans (icon_fill / shape_scale of the plate)
-	shape_scale = { 1, 1, 1.12, 1.1, 1.15, 1.3, 1.2, 1.35, 1.25 },
-	icon_fill = { 0.78, 0.74, 0.74, 0.74, 0.8, 0.76, 0.82, 0.8, 0.86 },
+	shape_scale = { 1, 1, 1.12, 1.1, 1.15, 1.3, 1.2, 1.35, 1.25, 1.32, 1.38 },
+	icon_fill = { 0.78, 0.74, 0.74, 0.74, 0.8, 0.76, 0.82, 0.8, 0.86, 0.8, 0.82 },
 	--- unit sprites 13 x 13, 12 columns (transport, trade, warship, atom, hydrogen, mirv, sam, shell,
 	--- warhead, train, carriage, carriage_loaded) x 2 rows:
 	--- 0 territory colour, 1 border colour
@@ -42,5 +42,8 @@ return {
 		hydrogen = "rbxassetid://71488611908523",
 		mirv = "rbxassetid://136042443998636",
 		boat = "rbxassetid://127144656838563",
+		biolab = "rbxassetid://135560915268137",
+		curelab = "rbxassetid://120582088853438",
+		antidote = "rbxassetid://97597884564003",
 	},
 }

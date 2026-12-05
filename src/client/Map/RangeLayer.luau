@@ -40,6 +40,7 @@ local RINGED = {
 	[Defs.S_DEFENSE] = true,
 	[Defs.S_ARTILLERY] = true,
 	[Defs.S_AIRFIELD] = true,
+	[Defs.S_ANTIDOTE] = true,
 }
 
 local HOSTILE_TINT = Color3.new(1.0, 0.2, 0.16)
@@ -298,6 +299,8 @@ function RangeLayer._build_kind(self: any): number
 			return Defs.S_ARTILLERY
 		elseif k == "airfield" then
 			return Defs.S_AIRFIELD
+		elseif k == "biolab" then
+			return Defs.S_ANTIDOTE
 		end
 	elseif ak == "sam" then
 		return Defs.S_SAM
@@ -326,6 +329,8 @@ function RangeLayer._range_of(self: any, sid: number, kind: number, cur: number)
 		return VR.artillery_range()
 	elseif kind == Defs.S_AIRFIELD then
 		return VR.airfield_range()
+	elseif kind == Defs.S_ANTIDOTE then
+		return VR.antidote_range()
 	elseif kind ~= Defs.S_SAM then
 		return VR.defense_range()
 	end
@@ -475,6 +480,11 @@ function RangeLayer._rebuild(self: any)
 			if own and (bk == Defs.S_AIRFIELD or (aiming_nuke and self._aim_detail == "airstrike")) then
 				cls = C_OWN_HI
 			end
+		elseif s[1] == Defs.S_ANTIDOTE then
+			-- an Antidote Center's ~350-tile dispatch reach: shown while placing one or aiming an Antidote sortie
+			if own and (bk == Defs.S_ANTIDOTE or (aiming_nuke and self._aim_detail == "antidote")) then
+				cls = C_OWN_HI
+			end
 		else
 			if atk ~= 0 and s[2] == atk then
 				cls = C_HOSTILE
@@ -496,7 +506,7 @@ function RangeLayer._rebuild(self: any)
 		if pending then
 			cls = C_PENDING
 		end
-		local col = state:owner_color(s[2])
+		local col = if s[1] == Defs.S_ANTIDOTE then Color3.fromRGB(34, 211, 238) else state:owner_color(s[2])
 		if cls == C_OWN_SAM or cls == C_OWN_DEF or cls == C_OWN_HI then
 			col = col:Lerp(WHITE, 0.4)
 		elseif cls == C_HOSTILE then
@@ -514,8 +524,8 @@ function RangeLayer._rebuild(self: any)
 		end
 	end
 	if bk >= 0 and self._aim_tile >= 0 then
-		-- the ghost's range is a white disc (20 % fill) with a bright edge
-		local bc = WHITE
+		-- the ghost's range is a white disc (20 % fill) with a bright edge (cyan for Antidote Center)
+		local bc = if bk == Defs.S_ANTIDOTE then Color3.fromRGB(56, 224, 255) else WHITE
 		push(
 			self,
 			self._aim_tile,
@@ -524,6 +534,7 @@ function RangeLayer._rebuild(self: any)
 				elseif bk == Defs.S_FACTORY then VR.factory_range()
 				elseif bk == Defs.S_ARTILLERY then VR.artillery_range()
 				elseif bk == Defs.S_AIRFIELD then VR.airfield_range()
+				elseif bk == Defs.S_ANTIDOTE then VR.antidote_range()
 				else VR.defense_range(),
 			C_BUILD,
 			bc,

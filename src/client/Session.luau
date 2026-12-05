@@ -1035,6 +1035,11 @@ function Session._build_local(self: any, config: { [string]: any }, human_name: 
 	local id = 0
 	if human_name ~= "" then
 		id = sim:add_human("local", human_name)
+		if config.game_mode == "zombie" then
+			local Defs = self:_core("Defs")
+			local names = if Defs ~= nil and type(Defs.COALITION_BOT_NAMES) == "table" then Defs.COALITION_BOT_NAMES else nil
+			sim:add_bot_players(4, names)
+		end
 	end
 	local snap = sim:snapshot()
 	Coop.check()

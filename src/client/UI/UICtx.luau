@@ -1354,6 +1354,9 @@ function UICtx.team_label(self: any, t: number): string
 	if n == "" then
 		return ""
 	end
+	if n == "Coalition" then
+		return UICtx.data("I18n").t("team_coalition")
+	end
 	if string.sub(n, 1, 5) == "Team " or n == "Humans" or n == "Nations" then
 		return n
 	end

@@ -105,11 +105,12 @@ local NUKE_COL = {
 	[Defs.N_SHELL] = COL_SHELL,
 	[Defs.N_AIRSTRIKE] = COL_SAM,
 	[Defs.N_SLUG] = COL_SHELL,
+	[Defs.N_ANTIDOTE] = COL_TRANSPORT,
 }
 --- Munitions drawn without a trail and a target ring (a battery's shells: there are many).
 local NUKE_PLAIN = { [Defs.N_SHELL] = true }
 --- Munitions drawn bigger than the others.
-local NUKE_SCALE = { [Defs.N_MEGA] = 1.5, [Defs.N_SHELL] = 0.75, [Defs.N_SLUG] = 1.2 }
+local NUKE_SCALE = { [Defs.N_MEGA] = 1.5, [Defs.N_SHELL] = 0.75, [Defs.N_SLUG] = 1.2, [Defs.N_ANTIDOTE] = 1.3 }
 
 type Sprite = {
 	frame: ImageLabel,
@@ -298,7 +299,7 @@ function UnitLayer._sprite(
 	end
 	if s.owner ~= owner then
 		s.owner = owner
-		local c = self._state:owner_color(owner)
+		local c = if owner == -2 then Color3.fromRGB(34, 232, 255) else self._state:owner_color(owner)
 		s.fill.ImageColor3 = c
 		if s.rim ~= nil then
 			s.rim.ImageColor3 = border_of(c)
@@ -578,7 +579,8 @@ function UnitLayer.tick(self: any, _dt: number)
 			end
 			continue
 		end
-		local c = st:owner_color(n.owner)
+		local is_antidote = n.kind == Defs.N_ANTIDOTE
+		local c = if is_antidote then Color3.fromRGB(34, 211, 238) else st:owner_color(n.owner)
 		-- trail: the curve flown so far, a line through points every TRAIL_STEP full-size tiles, up to
 		-- the munition (it was a dot at each point, spaced wider than a dot: a broken line that looked
 		-- glitchy; solid since 2026-10-12)
@@ -605,7 +607,7 @@ function UnitLayer.tick(self: any, _dt: number)
 			px0, py0 = tx, ty
 		end
 		if cam:on_screen(x, y, npx) then
-			self:_sprite(uid * 16 + KEY_NUKE, col, n.owner, x, y, npx, seen)
+			self:_sprite(uid * 16 + KEY_NUKE, col, if is_antidote then -2 else n.owner, x, y, npx, seen)
 		end
 		if n.kind == Defs.N_WARHEAD and not rings_for_warheads then
 			continue
@@ -632,8 +634,8 @@ function UnitLayer.tick(self: any, _dt: number)
 		local d = math.max(8, outer * 2 * cam.scale)
 		ring.Size = UDim2.fromOffset(d, d)
 		ring.Position = UDim2.fromOffset(math.round(rx), math.round(ry))
-		local mine = st:tile_owner(n.to_tile) == st.local_owner and st.local_owner ~= 0
-		local rc = if mine then Color3.new(1, 0.16, 0.12) else c
+		local mine = not is_antidote and st:tile_owner(n.to_tile) == st.local_owner and st.local_owner ~= 0
+		local rc = if is_antidote then Color3.fromRGB(34, 211, 238) elseif mine then Color3.new(1, 0.16, 0.12) else c
 		local stroke = ring:FindFirstChildOfClass("UIStroke") :: UIStroke
 		stroke.Color = rc
 		stroke.Transparency = 0.2 + 0.3 * (0.5 + 0.5 * math.sin(now * 6))

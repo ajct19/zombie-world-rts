@@ -2193,17 +2193,193 @@ function Diag.start(Main: any)
 					return "no ui"
 				end
 				local hives = if type(st.active_hives) == "function" then st:active_hives() else {}
-				local h = hives[1]
+				local h = hives[tonumber(words[3]) or 1] or hives[1]
 				if h == nil then
 					return "no active hive"
 				end
-				ui.interact:select_action("reinforce")
+				ui.interact:select_action("antidote")
 				ui.interact:on_hover(h.tile)
 				return HttpService:JSONEncode({
 					aim_kind = ui.interact.aim_kind,
 					tile = h.tile,
 					tip_title = if ui.tooltip ~= nil and ui.tooltip._title ~= nil then ui.tooltip._title.text else "",
 				})
+			elseif sub == "rework" then
+				local ui = Main.ui
+				local sim = session:local_sim()
+				local act = words[3] or "info"
+				if st == nil or ui == nil or ui.ctx == nil then
+					return "no state"
+				end
+				local me = st.local_owner or 0
+				if act == "info" then
+					local mates = {}
+					for oid, oo in st.owners do
+						if oo.team == 1 then
+							table.insert(mates, { id = oid, name = oo.name, alive = oo.alive, tiles = oo.tiles })
+						end
+					end
+					table.sort(mates, function(a, b) return a.id < b.id end)
+					local av_anti = ui.ctx.rules:availability("antidote")
+					local av_bio = ui.ctx.rules:availability("biolab")
+					local av_cure = ui.ctx.rules:availability("curelab")
+					local in_flight = 0
+					for _, nk in st.nukes do
+						if nk.kind == 9 then
+							in_flight += 1
+						end
+					end
+					return HttpService:JSONEncode({
+						tick = st.tick,
+						phase = st.phase,
+						over_reason = st.over_reason,
+						winner_team = st.winner_team,
+						me = me,
+						me_team = st:team_of(me),
+						team_label = ui.ctx:team_label(1),
+						coalition = mates,
+						hives = st:active_hive_count(),
+						cure_pct = st.cure_pct,
+						cure_labs = st:active_cure_lab_levels(),
+						anti_in_flight = in_flight,
+						av_antidote = av_anti,
+						av_biolab = av_bio,
+						av_curelab = av_cure,
+						hive_btn = if ui.top ~= nil and ui.top._hive_btn ~= nil then ui.top._hive_btn.text else "",
+					})
+				elseif act == "ally_card" then
+					for oid, oo in st.owners do
+						if oid ~= me and oo.team == 1 and oo.alive and (oo.tiles or 0) > 0 then
+							local lt = st:label_tile(oid)
+							if lt < 0 then lt = oo.spawn_tile or -1 end
+							if lt >= 0 then
+								if Main.world and Main.world.rig then
+									Main.world.rig:focus_tile(lt, Main.world.rig:distance_to_scale(1.35), 0.02)
+								end
+								ui.interact:on_click(lt)
+								local blocked = sim ~= nil and sim:intent_attack(me, lt, 0.35) == true
+								return HttpService:JSONEncode({
+									ally_id = oid,
+									ally_name = oo.name,
+									attack_accepted = blocked,
+									card_open = ui.target_card ~= nil and ui.target_card.is_open,
+									card_kind = if ui.target_card ~= nil then ui.target_card.kind else "",
+									donate_vis = if ui.target_card ~= nil and ui.target_card._donate ~= nil then ui.target_card._donate.visible else false,
+									donate_txt = if ui.target_card ~= nil and ui.target_card._donate ~= nil then ui.target_card._donate.text else "",
+									betray_vis = if ui.target_card ~= nil and ui.target_card._go ~= nil then ui.target_card._go.visible else false,
+								})
+							end
+						end
+					end
+					return "no spawned ally"
+				elseif act == "build_near_hive" then
+					if sim == nil or me <= 0 then
+						return "no sim"
+					end
+					local hives = st:active_hives()
+					local h = hives[1]
+					if h == nil then
+						return "no hive"
+					end
+					-- Claim a small forward Coalition outpost ~120 tiles from Hive 1 so we can test S_ANTIDOTE (350 range) + S_CURELAB right next to the action!
+					local W, H = st.map.W, st.map.H
+					local hx, hy = h.tile % W, h.tile // W
+					local outpost = -1
+					for dist = 70, 180, 10 do
+						for ang_i = 0, 15 do
+							local ang = ang_i * math.pi / 8
+							local x = math.clamp(math.floor(hx + math.cos(ang) * dist + 0.5), 4, W - 5)
+							local y = math.clamp(math.floor(hy + math.sin(ang) * dist + 0.5), 4, H - 5)
+							local t = y * W + x
+							if sim:claimable(t) and not sim:is_infected(buffer.readi32(sim.owner, t * 4)) then
+								local ok_spot = true
+								for dy = -13, 13 do
+									for dx = -13, 13 do
+										local tt = (y + dy) * W + (x + dx)
+										if tt >= 0 and tt < st.map.N and sim:claimable(tt) and not sim:is_infected(buffer.readi32(sim.owner, tt * 4)) then
+											sim:set_owner(tt, me)
+										else
+											ok_spot = false
+										end
+									end
+								end
+								if ok_spot or sim:valid_site(me, 9, t) then
+									outpost = t
+									break
+								end
+							end
+						end
+						if outpost >= 0 then
+							break
+						end
+					end
+					if outpost < 0 then
+						return "no outpost spot"
+					end
+					sim.o_gold[me] = 1500000
+					sim._force_stats = true
+					local ok_bio = sim:try_build(me, "biolab", outpost)
+					local ok_cure = sim:try_build(me, "curelab", outpost + 20 < st.map.N and (outpost + 20) or outpost)
+					if not ok_cure then
+						local s2 = sim:find_site(me, 10, outpost, 25, 40)
+						if s2 >= 0 then
+							ok_cure = sim:try_build(me, "curelab", s2)
+						end
+					end
+					if Main.world and Main.world.rig then
+						local mx = math.floor((hx + (outpost % W)) * 0.5)
+						local my = math.floor((hy + (outpost // W)) * 0.5)
+						Main.world.rig:focus_tile(my * W + mx, Main.world.rig:distance_to_scale(1.45), 0.02)
+					end
+					return HttpService:JSONEncode({
+						outpost = outpost,
+						hive_tile = h.tile,
+						ok_bio = ok_bio,
+						ok_cure = ok_cure,
+					})
+				elseif act == "launch_antidote" then
+					local reach = (st.rules and st.rules.launch_range and st.rules.launch_range(9)) or 350
+					local reach2 = reach * reach
+					local h_pick = nil
+					for _, h in st:active_hives() do
+						for _, sc in st.structures do
+							if sc.owner == me and sc.kind == 9 and sc.active_tick <= st.tick and st.map.range_d2(sc.tile, h.tile) <= reach2 then
+								h_pick = h
+								break
+							end
+						end
+						if h_pick ~= nil then
+							break
+						end
+					end
+					if h_pick == nil then
+						return "no hive in reach"
+					end
+					if ui.interact ~= nil then
+						ui.interact:cancel_aim(false)
+					end
+					if ui.target_card ~= nil and ui.target_card.is_open then
+						ui.target_card:hide_card()
+					end
+					local hs = st:hive_status(h_pick.id)
+					local ho = st.owners[h_pick.id]
+					ui.ctx:send({ type = "nuke", kind = "antidote", tile = h_pick.tile })
+					return HttpService:JSONEncode({
+						hive_id = h_pick.id,
+						hive_tile = h_pick.tile,
+						pre_hp = if hs ~= nil then hs.hp else -1,
+						pre_troops = if ho ~= nil then ho.troops else -1,
+						pre_cure = st.cure_pct,
+					})
+				elseif act == "set_cure" then
+					if sim == nil then
+						return "no sim"
+					end
+					local v = tonumber(words[4]) or 98.5
+					sim:_set_cure_progress(v, me, if st.owners[me] then st.owners[me].spawn_tile else -1)
+					return "cure_set " .. tostring(sim.cure_pct)
+				end
+				return "unknown rework " .. tostring(act)
 			elseif sub == "target_bio" then
 				local ui = Main.ui
 				if st == nil or ui == nil or ui.target_card == nil then

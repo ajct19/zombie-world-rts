@@ -282,8 +282,8 @@ function UIInteract.on_click(self: any, tile: number)
 	local act = ctx.rules:primary(tile)
 	local kind = tostring(act.type)
 	local selectable = (kind == "attack" or kind == "boat") and act.ok
-	-- Touch: an ally's land opens their card (Donate / Break alliance) instead of a bare info card.
-	local ally_own = if ctx.touch then self:_ally_at(tile) else 0
+	-- Touch (and Zombie Coalition teammates on desktop): an ally's land opens their card (Donate) instead of a bare info card.
+	local ally_own = if ctx.touch or (ctx.state ~= nil and ctx.state.game_mode == "zombie") then self:_ally_at(tile) else 0
 	local target_card = self.target_card
 	local tooltip = self.tooltip
 	-- A target card is up: tapping the same target again fires; anything else just changes or
@@ -668,7 +668,12 @@ function UIInteract._place(self: any, tile: number, pos: Vector2)
 			return
 		end
 		ctx:send({ type = "nuke", kind = kind, tile = self._confirm_tile })
-		self:_float(I18n.t("ui_launched_fmt", ctx.rules:title_of(kind)), kind, T().RED, pos)
+		self:_float(
+			I18n.t("ui_launched_fmt", ctx.rules:title_of(kind)),
+			kind,
+			if kind == "antidote" then T().CYAN else T().RED,
+			pos
+		)
 		self:cancel_aim(false)
 		return
 	end
@@ -685,16 +690,16 @@ function UIInteract._send_build(self: any, kind: string, tile: number, pl: { [st
 	if kind == "city" and ctx.coach ~= nil then
 		ctx.coach:complete("city")
 	end
-	local title = UIRules.TITLES[kind]
+	local title = ctx.rules:title_of(kind)
 	if pl.upgrade then
 		self:_float(
-			string.format("%s upgraded to Lv %d  ·  %s gold", title, tonumber(pl.level) or 2, T().fmt_cost(av.cost)),
+			I18n.t("ui_upgrade_fmt", title, tonumber(pl.level) or 2, T().fmt_cost(av.cost)),
 			kind,
 			T().GOLD,
 			pos
 		)
 	else
-		self:_float(string.format("%s  ·  %s gold", title, T().fmt_cost(av.cost)), kind, T().GOLD, pos)
+		self:_float(string.format("%s  ·  %s", title, T().fmt_cost(av.cost)), kind, T().GOLD, pos)
 	end
 end
 

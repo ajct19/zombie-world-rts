@@ -128,47 +128,57 @@ local function build(K_LIN: number): any
 	local KIND_HUMAN = Defs.KIND_HUMAN
 	local KIND_ZOMBIE = Defs.KIND_ZOMBIE
 
-	Rules.START_TROOPS_ZOMBIE = 14000
-	Rules.PATIENT_ZERO_START_TROOPS = 38000
-	Rules.ZOMBIE_TROOP_MULT = 1.25
-	Rules.ZOMBIE_GROWTH_MULT = 1.35
-	Rules.ZOMBIE_GOLD_PER_TICK = 40.0
-	Rules.ZOMBIE_LEECH_SHARE = 0.22
-	Rules.ZOMBIE_OVERCAP_MULT = 1.25
+	Rules.START_TROOPS_ZOMBIE = 45000
+	Rules.PATIENT_ZERO_START_TROOPS = 48000
+	Rules.ZOMBIE_TROOP_MULT = 1.35
+	Rules.ZOMBIE_GROWTH_MULT = 1.60
+	Rules.ZOMBIE_GOLD_PER_TICK = 45.0
+	Rules.ZOMBIE_LEECH_SHARE = 0.24
+	Rules.ZOMBIE_OVERCAP_MULT = 1.30
 	Rules.ZOMBIE_BUNKER_MAG = 8.0
 	Rules.ZOMBIE_BUNKER_COST = 4.0
 	Rules.ZOMBIE_BUNKER_GOLD = 25000
 	Rules.ZOMBIE_BUNKER_CAP = 125000
 	Rules.ZOMBIE_TRIBE_KILL_MULT = 2.0
-	Rules.ZOMBIE_TRIBE_SURGE = 6000
-	Rules.ZOMBIE_NATION_SURGE = 12000
+	Rules.ZOMBIE_TRIBE_SURGE = 8000
+	Rules.ZOMBIE_NATION_SURGE = 18000
 	Rules.ZOMBIE_FALLOUT_MULT = 10.0
 	Rules.ZOMBIE_NUKE_KILL_MULT = 2.0
-	Rules.VACCINE_DURATION_TICKS = 200
+	Rules.VACCINE_DURATION_TICKS = 150
 	Rules.VACCINE_DEFENSE_MULT = 0.5
-	Rules.ZOMBIE_OUTBREAK_DELAY_TICKS = 200
+	Rules.ZOMBIE_OUTBREAK_DELAY_TICKS = 250
+	Rules.ZOMBIE_INITIAL_HIVES = 5
+	Rules.ZOMBIE_RESERVE_WAVES = 3
 	Rules.ZOMBIE_WAVE_INTERVAL_TICKS = 600
-	Rules.ZOMBIE_WAVE_SURGE_SHARE = 0.20
+	Rules.ZOMBIE_WAVE_SURGE_SHARE = 0.22
 	Rules.ZOMBIE_HIVE_PURGE_GOLD = 150000
 	Rules.ZOMBIE_HIVE_COLLAPSE_MULT = 0.35
 	Rules.SPORE_DROP_COOLDOWN_TICKS = 350
 	Rules.SPORE_DROP_RADIUS = 10
-	Rules.SPORE_DROP_TROOPS = 15000
-	Rules.ANTIDOTE_DROP_COOLDOWN_TICKS = 300
-	Rules.ANTIDOTE_DROP_RADIUS = 12
-	Rules.ANTIDOTE_HIVE_HIT_RADIUS = 18
-	Rules.ANTIDOTE_TROOP_DAMAGE_SHARE = 0.40
+	Rules.SPORE_DROP_TROOPS = 18000
+	Rules.ANTIDOTE_RANGE_FULL = 350.0
+	Rules.ANTIDOTE_DROP_COOLDOWN_TICKS = 350
+	Rules.ANTIDOTE_DROP_RADIUS = 14
+	Rules.ANTIDOTE_HIVE_HIT_RADIUS = 20
+	Rules.ANTIDOTE_TROOP_DAMAGE_SHARE = 0.35
 	Rules.ANTIDOTE_FREEZE_TICKS = 250
-	Rules.HIVE_MAX_HP = 2
-	Rules.CURE_PER_HIVE = 25
-	Rules.CURE_PER_ANTIDOTE_HIT = 5
+	Rules.HIVE_MAX_HP = 3
+	Rules.CURE_BASE_RATE_PER_SEC = 0.085
+	Rules.CURE_MAX_RATE_PER_SEC = 0.24
 	Rules.CURE_NO_LEECH_PCT = 33
 	Rules.CURE_NO_WAVES_PCT = 66
-	Rules.ZOMBIE_MUTATE_FIRST_TICKS = 750
-	Rules.ZOMBIE_MUTATE_INTERVAL_TICKS = 600
-	Rules.ZOMBIE_MUTATE_MAX = 3
+	Rules.ZOMBIE_MUTATE_FIRST_TICKS = 900
+	Rules.ZOMBIE_MUTATE_INTERVAL_TICKS = 900
+	Rules.ZOMBIE_MUTATE_MAX = 5
 	Rules.ZOMBIE_WIN_SHARE = 0.80
-	Rules.ZOMBIE_EVO_TICKS = { 900, 1800, 3000 }
+	Rules.ZOMBIE_EVO_TICKS = { 1500, 3300, 5400, 7800 }
+
+	function Rules.cure_rate_per_sec(active_levels: number): number
+		if active_levels <= 0 then
+			return 0.0
+		end
+		return math.min(Rules.CURE_MAX_RATE_PER_SEC, Rules.CURE_BASE_RATE_PER_SEC * math.sqrt(active_levels))
+	end
 
 	function Rules.zombie_growth_mult(strain: number): number
 		if strain >= 3 then
@@ -291,11 +301,10 @@ local function build(K_LIN: number): any
 	--- constructionDuration (ticks), index = Defs.S_*: city 2 s, port 5 s, factory 2 s,
 	--- defense post 5 s, SAM 30 s, silo 10 s. A structure under construction blocks placement and
 	--- counts for prices but does nothing and can't be upgraded.
-	--- (Arsenal: artillery 8 s, airfield 10 s, railgun 15 s.)
-	Rules.BUILD_TICKS = zt({ 20, 50, 20, 50, 300, 100, 80, 100, 150 })
-	--- Upgradable: city, port, factory, SAM and silo gain levels; defense posts don't (nor
-	--- the Arsenal's structures).
-	Rules.UPGRADABLE = zt({ 1, 1, 1, 0, 1, 1, 0, 0, 0 })
+	--- (Arsenal: artillery 8 s, airfield 10 s, railgun 15 s; Zombie: Antidote Center 8 s, Cure Lab 12 s.)
+	Rules.BUILD_TICKS = zt({ 20, 50, 20, 50, 300, 100, 80, 100, 150, 80, 120 })
+	--- Upgradable: city, port, factory, SAM, silo, Antidote Center and Cure Lab gain levels.
+	Rules.UPGRADABLE = zt({ 1, 1, 1, 0, 1, 1, 0, 0, 0, 1, 1 })
 	--- Build search radius (15 full-size tiles): a build click floods the builder's own
 	--- connected land within this range and builds on the nearest tile with no structure closer than
 	--- STRUCT_MIN_DIST. radiusPortSpawn (20 full-size tiles, manhattan) limits where a port may snap to the coast.
@@ -345,6 +354,16 @@ local function build(K_LIN: number): any
 			return math.min(1500000, 500000 * (n + 1))
 		elseif kind_name == "railgun" then
 			return math.min(7500000, 2500000 * (n + 1))
+		elseif kind_name == "biolab" then
+			if game_mode ~= "zombie" then
+				return -1
+			end
+			return math.min(1000000, 125000 * 2 ^ math.min(n, 3))
+		elseif kind_name == "curelab" then
+			if game_mode ~= "zombie" then
+				return -1
+			end
+			return math.min(3600000, 450000 * 2 ^ math.min(n, 3))
 		end
 		return -1
 	end
@@ -861,13 +880,13 @@ local function build(K_LIN: number): any
 	--- Atom 750k, hydrogen 5M, MIRV 25M (+15M per MIRV launched in the match; see nuke_cost()).
 	--- (Arsenal: mega 2.5M, scattershot 3.75M; a shell, an air strike and a railgun slug are free —
 	--- their battery, airfield or railgun is the price.)
-	Rules.NUKE_COST = zt({ 750000, 5000000, 25000000, 0, 2500000, 3750000, 0, 0, 0 })
+	Rules.NUKE_COST = zt({ 750000, 5000000, 25000000, 0, 2500000, 3750000, 0, 0, 0, 25000 })
 	Rules.MIRV_COST_STEP = 15000000
 	--- nukeMagnitudes (full-size tiles): atom 12/30, hydrogen 80/100, warhead 12/18 (inner / outer).
 	--- (Arsenal: mega = twice an atom bomb's radii, four times its ground; scattershot's own crater is
-	--- an atom bomb's; a shell, an air strike and a slug have one blast disc and take no land.)
-	Rules.NUKE_INNER_FULL = f32t({ 12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0 })
-	Rules.NUKE_OUTER_FULL = f32t({ 30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 1.5, 15.0, 5.0 })
+	--- an atom bomb's; a shell, an air strike, a slug and an antidote drop have one disc and take no fallout.)
+	Rules.NUKE_INNER_FULL = f32t({ 12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0, 0.0 })
+	Rules.NUKE_OUTER_FULL = f32t({ 30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 1.5, 15.0, 5.0, 14.0 })
 	--- Outer blast radius in our tiles (UI displays trunc(NUKE_RADIUS[kind])).
 	Rules.NUKE_RADIUS = f32t({
 		30.0 / K_LIN,
@@ -879,17 +898,18 @@ local function build(K_LIN: number): any
 		1.5 / K_LIN,
 		15.0 / K_LIN,
 		5.0 / K_LIN,
+		14.0 / K_LIN,
 	})
 	--- SAMs always hit what they can reach; the MIRV carrier itself can't be intercepted (nor can a
-	--- shell, an air strike or a slug).
-	Rules.NUKE_INTERCEPT_P = f32t({ 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0 })
+	--- shell, an air strike, a slug or an antidote drop).
+	Rules.NUKE_INTERCEPT_P = f32t({ 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0 })
 	--- defaultSamMissileSpeed 12 full-size tiles/tick (manhattan time to reach); a bomb or warhead can be
 	--- targeted only within defaultNukeTargetableRange (150 full-size tiles) of its target or of its launch point.
 	Rules.SAM_MISSILE_SPEED_FULL = 12.0
 	Rules.NUKE_TARGETABLE_FULL = 150.0
 	--- nukeSpeed (full-size tiles per tick): atom / hydrogen 10, MIRV 15, warhead 22.
-	--- (Arsenal: mega / scattershot 10 like the bombs; shell 6, air strike 8, slug 80.)
-	Rules.NUKE_SPEED_FULL = f32t({ 10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0 })
+	--- (Arsenal: mega / scattershot 10 like the bombs; shell 6, air strike 8, slug 80, antidote 9.)
+	Rules.NUKE_SPEED_FULL = f32t({ 10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 9.0 })
 	--- MIRV: 350 warheads within 1500 full-size tiles of the aim, on the target's land.
 	Rules.MIRV_WARHEADS = 350
 	Rules.MIRV_SPREAD = trunc(1500.0 / K_LIN)
@@ -997,9 +1017,9 @@ local function build(K_LIN: number): any
 	-- ---------------------------------------------------------------------------------------------
 	--- Munitions that fly a straight line (a shell, a bomber's run, a railgun slug); the others fly
 	--- the nuke arc (nuke_arc).
-	Rules.NUKE_FLAT = zt({ false, false, false, false, false, false, true, true, true })
+	Rules.NUKE_FLAT = zt({ false, false, false, false, false, false, true, true, true, true })
 	--- The structure a munition leaves from (Defs.S_*): bombs a silo, an air strike an airfield, a slug
-	--- a railgun. (Shells are fired by the battery itself; warheads come off a MIRV or a scattershot.)
+	--- a railgun, an antidote drop an Antidote Center.
 	Rules.NUKE_LAUNCHER = zt({
 		Defs.S_SILO,
 		Defs.S_SILO,
@@ -1010,11 +1030,11 @@ local function build(K_LIN: number): any
 		Defs.S_ARTILLERY,
 		Defs.S_AIRFIELD,
 		Defs.S_RAILGUN,
+		Defs.S_ANTIDOTE,
 	})
 	--- A structure that fires reloads for this long per shot (index Defs.S_*; 0: it doesn't fire).
-	--- SAMCooldown / SiloCooldown 90; an airfield rearms for 30 s, a railgun reloads for 25 s. A battery
-	--- rolls its own gap per shot (ARTILLERY_GAP_*).
-	Rules.RELOAD_TICKS = zt({ 0, 0, 0, 0, 90, 90, 0, 300, 250 })
+	--- SAMCooldown / SiloCooldown 90; an airfield rearms for 30 s, a railgun reloads for 25 s, an Antidote Center for 35 s.
+	Rules.RELOAD_TICKS = zt({ 0, 0, 0, 0, 90, 90, 0, 300, 250, 350, 0 })
 	--- What the Rapid Reload unlock makes of every reload of its owner's.
 	Rules.RAPID_RELOAD_MULT = 0.5
 	--- Artillery: a battery shells whatever isn't its owner's or an ally's within 45 tiles, every 4 to
@@ -1039,10 +1059,10 @@ local function build(K_LIN: number): any
 	Rules.SLUG_KILL_PER_TILE = 150.0
 	Rules.SLUG_KILL_FRAC = 0.04
 	--- Damage a munition does to each structure in its disc (index Defs.N_*).
-	Rules.STRIKE_DAMAGE = zt({ 0, 0, 0, 0, 0, 0, 150, 600, 1000 })
+	Rules.STRIKE_DAMAGE = zt({ 0, 0, 0, 0, 0, 0, 150, 600, 1000, 0 })
 	--- Health of a structure (index Defs.S_*), only ever lowered by a shell, an air strike or a slug:
 	--- at 0 it loses a level and is whole again, or is destroyed at level 1.
-	Rules.STRUCT_HP = zt({ 1000, 1000, 1000, 600, 1000, 1000, 600, 800, 1000 })
+	Rules.STRUCT_HP = zt({ 1000, 1000, 1000, 600, 1000, 1000, 600, 800, 1000, 1000, 1200 })
 	--- Scattershot: 4 to 6 warheads come down 28 to 46 tiles around the aim point.
 	Rules.SCATTER_MIN = 4
 	Rules.SCATTER_MAX = 6
@@ -1057,12 +1077,18 @@ local function build(K_LIN: number): any
 		return 45.0 / K_LIN
 	end
 
+	function Rules.antidote_range(): number
+		return (Rules.ANTIDOTE_RANGE_FULL or 350.0) / K_LIN
+	end
+
 	--- Reach of the structure a munition leaves from, in OUR tiles (0: no limit).
 	function Rules.launch_range(kind: number): number
 		if kind == Defs.N_AIRSTRIKE then
 			return 156.0 / K_LIN
 		elseif kind == Defs.N_SHELL then
 			return 45.0 / K_LIN
+		elseif kind == Defs.N_ANTIDOTE then
+			return (Rules.ANTIDOTE_RANGE_FULL or 350.0) / K_LIN
 		end
 		return 0.0
 	end

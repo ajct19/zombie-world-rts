@@ -589,7 +589,10 @@ function FxLayer.nuke(self: any, kind: number, tile: number, radius: number)
 	-- a strike (a shell, an air strike, a slug; Data/Arsenal) is a small burst: no flash, no shake
 	-- for a shell, a nudge for the others
 	if Rules.NUKE_FLAT ~= nil and Rules.NUKE_FLAT[kind] then
-		local col = if kind == Defs.N_SLUG then Color3.new(0.75, 0.6, 1) else Color3.new(1, 0.72, 0.35)
+		local col = if kind == Defs.N_ANTIDOTE
+			then Color3.fromRGB(34, 211, 238)
+			elseif kind == Defs.N_SLUG then Color3.new(0.75, 0.6, 1)
+			else Color3.new(1, 0.72, 0.35)
 		add(self, tile, 0, math.max(r, 2.5) * 1.15, if kind == Defs.N_SHELL then 0.45 else 0.8, col, false)
 		if kind ~= Defs.N_SHELL then
 			local cam = self.view.rig

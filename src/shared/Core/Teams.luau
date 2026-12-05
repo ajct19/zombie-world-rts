@@ -30,6 +30,7 @@ Teams.QUADS = "Quads"
 Teams.HVN = "Humans Vs Nations"
 Teams.HUMANS = "Humans"
 Teams.NATIONS = "Nations"
+Teams.COALITION = "Coalition"
 --- The named teams, in the order they are used.
 Teams.NAMED = { "Red", "Blue", "Yellow", "Green", "Purple", "Orange", "Teal" }
 --- The base colour of each team.
@@ -43,6 +44,7 @@ Teams.BASE = {
 	Teal = "#06b6d4",
 	Humans = "#2962ff",
 	Nations = "#eb3333",
+	Coalition = "#2979ff",
 }
 Teams.SHADES = 64
 

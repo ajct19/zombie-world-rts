@@ -107,7 +107,7 @@ end
 
 function BuildButton.set_compact(self, on: boolean, touch: boolean)
 	self.show_name = on and touch
-	local bio_slot = self.kind == "reinforce" and self.ctx ~= nil and self.ctx.state ~= nil and self.ctx.state.game_mode == "zombie"
+	local bio_slot = self.kind == "reinforce" and self.ctx ~= nil and self.ctx.rules ~= nil and self.ctx.rules:is_zombie_infected()
 	local w_base = if bio_slot then 74 else 54
 	local ms = if on then Vector2.new(if bio_slot then 64 else 46, 46) else Vector2.new(w_base, 60)
 	if touch and not on then
@@ -151,16 +151,23 @@ function BuildButton.refresh(self)
 	-- (the reason alone is not drawn, only told by the hint card: "Need 12.3K more gold" changed with
 	-- every gold tick and redrew each slot the player could not afford, ~40 writes each, 2026-10-27)
 	local old = self._av
-	local bio_btn = self.kind == "reinforce" and (rules:is_zombie_survivor() or rules:is_zombie_infected())
+	local bio_btn = (self.kind == "reinforce" and rules:is_zombie_infected())
+		or (self.kind == "antidote" and rules:is_zombie_survivor())
 	local bio_sec = -1
 	if bio_btn then
 		local st = self.ctx.state
 		local me = self.ctx:me()
 		if st ~= nil and me > 0 then
-			local mo = st.owners[me]
-			local sh = if mo ~= nil then math.max(0, math.ceil(((mo.immune_until or 0) - st.tick) / 10)) else 0
-			local cd = if st.reinforce_ready ~= nil then math.max(0, math.ceil(((st.reinforce_ready[me] or 0) - st.tick) / 10)) else 0
-			bio_sec = sh * 1000 + cd
+			local Defs = UITheme.core("Defs")
+			local ready_n, wait_s = 0, 0
+			if self.kind == "antidote" then
+				ready_n, wait_s = rules:ready_launchers(Defs.S_ANTIDOTE)
+			end
+			local cd = if self.kind == "antidote"
+				then math.ceil(wait_s)
+				elseif st.reinforce_ready ~= nil then math.max(0, math.ceil(((st.reinforce_ready[me] or 0) - st.tick) / 10))
+				else 0
+			bio_sec = ready_n * 1000 + cd
 		end
 	end
 	if
@@ -276,9 +283,21 @@ function BuildButton.hint_spec(self): { [string]: any }
 			then UITheme.core("Rules").reinforce_troops(o.troops or 0, o.max_troops or 0)
 			else 0
 		table.insert(rows, { I18n.t("tt_brings"), I18n.t("tt_troops_fmt", UITheme.fmt_troops(troops)), UITheme.TEXT })
-		if rules:is_zombie_survivor() then
-			table.insert(rows, { I18n.t("tt_effect"), I18n.t("tt_antidote_fx"), UITheme.CYAN })
-		end
+	elseif self.kind == "biolab" then
+		local Rl = UITheme.core("Rules")
+		local Defs = UITheme.core("Defs")
+		table.insert(rows, { I18n.t("tt_owned"), tostring(self._owned), UITheme.TEXT })
+		table.insert(rows, { I18n.t("tt_range"), I18n.t("blast_tiles", Defs.round(Rl.launch_range(Defs.N_ANTIDOTE))), UITheme.CYAN })
+	elseif self.kind == "curelab" then
+		local Rl = UITheme.core("Rules")
+		local st = self.ctx.state
+		local lv = if st ~= nil and type(st.active_cure_lab_levels) == "function" then st:active_cure_lab_levels() else 0
+		local rate_m = (if type(Rl.cure_rate_per_sec) == "function" then Rl.cure_rate_per_sec(math.max(lv, 1)) else 0.085) * 60
+		table.insert(rows, { I18n.t("tt_owned"), tostring(self._owned), UITheme.TEXT })
+		table.insert(rows, { I18n.t("tt_effect"), I18n.t("tt_cure_rate_fmt", string.format("%.1f", rate_m)), UITheme.VIOLET })
+	elseif self.kind == "antidote" then
+		table.insert(rows, { I18n.t("tt_blast"), R.blast_text(self.kind), UITheme.CYAN })
+		table.insert(rows, { I18n.t("tt_effect"), I18n.t("tt_antidote_fx"), UITheme.CYAN })
 	elseif not nuke then
 		table.insert(rows, { I18n.t("tt_owned"), tostring(self._owned), UITheme.TEXT })
 	else
@@ -307,7 +326,6 @@ function BuildButton.hint_spec(self): { [string]: any }
 		spec.hint = I18n.t(
 			if rules:is_zombie_infected()
 				then "spore_ready"
-				elseif rules:is_zombie_survivor() then "vaccine_ready"
 				else "bb_call_reinforce"
 		)
 		spec.hint_color = if rules:is_zombie_infected() then Color3.fromRGB(57, 255, 20) else UITheme.CYAN
@@ -380,12 +398,15 @@ function BuildButton._redraw(self)
 		bg = UITheme.c(UITheme.GOLD, 0.05)
 		border = UITheme.c(UITheme.GOLD, 0.28)
 	end
-	if nuke and ok then
-		bg = UITheme.c(UITheme.RED, 0.07)
-		border = UITheme.c(UITheme.RED, 0.22)
-	elseif self.kind == "reinforce" and rules:is_zombie_survivor() and ok then
+	if (self.kind == "biolab" or self.kind == "antidote") and ok then
 		bg = UITheme.c(UITheme.CYAN, 0.14)
 		border = UITheme.c(UITheme.CYAN, 0.55)
+	elseif self.kind == "curelab" and ok then
+		bg = UITheme.c(UITheme.VIOLET, 0.16)
+		border = UITheme.c(UITheme.VIOLET, 0.6)
+	elseif nuke and ok then
+		bg = UITheme.c(UITheme.RED, 0.07)
+		border = UITheme.c(UITheme.RED, 0.22)
 	elseif self.kind == "reinforce" and rules:is_zombie_infected() and ok then
 		local bio_g = Color3.fromRGB(57, 255, 20)
 		bg = UITheme.c(bio_g, 0.14)
@@ -409,7 +430,11 @@ function BuildButton._redraw(self)
 	self._sv:set(UITheme.flat(bg, UITheme.R_MD, border, 1))
 
 	local icol: any = UITheme.TEXT
-	if nuke then
+	if self.kind == "biolab" or self.kind == "antidote" then
+		icol = UITheme.CYAN
+	elseif self.kind == "curelab" then
+		icol = UITheme.VIOLET
+	elseif nuke then
 		icol = Color3.new(1.0, 0.86, 0.84)
 	end
 	if not ok then
@@ -438,27 +463,21 @@ function BuildButton._redraw(self)
 	local fs = math.max(11, UITheme.min_font_size)
 	local c = self._av.cost or 0
 	local is_free = c == 0
-	local is_vax = self.kind == "reinforce" and rules:is_zombie_survivor()
 	local is_spore = self.kind == "reinforce" and rules:is_zombie_infected()
 	local ctext = if c > 0 then UITheme.fmt_cost(c) elseif is_free then I18n.t("free") else "-"
 	local ccol: any = UITheme.GOLD
-	if is_vax then
-		local st = self.ctx.state
-		local me = self.ctx:me()
-		local rem_cd = if st ~= nil and st.reinforce_ready ~= nil and me > 0
-			then math.max(0, math.ceil(((st.reinforce_ready[me] or 0) - st.tick) / 10))
-			else 0
-		if st ~= nil and me > 0 and type(st.vaccine_active) == "function" and st:vaccine_active(me) then
-			local mo = st.owners[me]
-			local rem_sh = math.max(1, math.ceil(((if mo ~= nil then (mo.immune_until or st.tick) else st.tick) - st.tick) / 10))
-			ctext = I18n.t("bar_vax_shield", rem_sh)
+	if self.kind == "antidote" then
+		local Defs = UITheme.core("Defs")
+		local ready_n, wait_s = rules:ready_launchers(Defs.S_ANTIDOTE)
+		if not locked and ready_n == 0 and wait_s > 0 then
+			ctext = I18n.t("bar_cd_short", math.ceil(wait_s))
+			ccol = UITheme.c(UITheme.CYAN, 0.8)
+		elseif ok then
 			ccol = UITheme.CYAN
-		elseif not ok and rem_cd > 0 then
-			ctext = I18n.t("bar_cd_short", rem_cd)
-			ccol = UITheme.c(UITheme.CYAN, 0.75)
+		elseif locked then
+			ccol = UITheme.c(UITheme.TEXT_3, 0.8)
 		else
-			ctext = I18n.t("bar_vax_btn")
-			ccol = UITheme.CYAN
+			ccol = UITheme.c(UITheme.RED, 0.95)
 		end
 	elseif is_spore then
 		local st = self.ctx.state
@@ -492,7 +511,7 @@ function BuildButton._redraw(self)
 			math.floor((size.Y - (if size.Y < 50 then 4.0 else 6.0)) * sc + 0.5) - lpx
 		)
 	end
-	local bio_slot = self.kind == "reinforce" and (is_vax or is_spore)
+	local bio_slot = self.kind == "reinforce" and is_spore
 	local min_w = if bio_slot then 78 else 54
 	if self.size.X ~= min_w and not self.ctx.compact then
 		self:set_min_size(Vector2.new(min_w, self.size.Y))
@@ -542,7 +561,17 @@ function BuildButton._redraw(self)
 	else
 		self._hk.Visible = false
 	end
-	if self._owned > 0 and not nuke then
+	local show_badge_count = self._owned > 0 and not nuke
+	local badge_count = self._owned
+	if self.kind == "antidote" then
+		local Defs = UITheme.core("Defs")
+		local ready_n, _ = rules:ready_launchers(Defs.S_ANTIDOTE)
+		if ready_n > 0 then
+			show_badge_count = true
+			badge_count = ready_n
+		end
+	end
+	if show_badge_count then
 		local bfs = if UITheme.min_font_size > 0 then UITheme.min_font_size else 9
 		place_text(
 			self,
@@ -553,8 +582,8 @@ function BuildButton._redraw(self)
 			Enum.TextXAlignment.Right,
 			bfs,
 			600,
-			"×" .. tostring(self._owned),
-			UITheme.c(UITheme.TEXT_2, 0.9)
+			"×" .. tostring(badge_count),
+			UITheme.c(if self.kind == "antidote" then UITheme.CYAN else UITheme.TEXT_2, 0.95)
 		)
 	else
 		self._own.Visible = false

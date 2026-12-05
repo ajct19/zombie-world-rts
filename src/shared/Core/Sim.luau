@@ -115,6 +115,10 @@ function Sim.new(p_map: any, config: { [string]: any }?): any
 	self.nation_limit = if type(cfg.nation_limit) == "number" then math.max(Defs.trunc(cfg.nation_limit), 0) else nil
 	self.game_mode = if cfg.game_mode == "zombie" then "zombie" else "classic"
 	self.zombie_role = if self.game_mode == "zombie" and cfg.zombie_role == "infected" then "infected" else "survivor"
+	if self.game_mode == "zombie" and cfg.teams == nil then
+		self.team_mode = true
+		self.team_names = { Teams.COALITION }
+	end
 	self.outbreak_delay_ticks = if type(cfg.outbreak_delay_ticks) == "number"
 		then math.max(Defs.trunc(cfg.outbreak_delay_ticks), 1)
 		else Rules.ZOMBIE_OUTBREAK_DELAY_TICKS
@@ -124,7 +128,9 @@ function Sim.new(p_map: any, config: { [string]: any }?): any
 	self.wave_num = 0
 	self.next_wave_tick = 0
 	self.cure_pct = 0
+	self.cure_progress = 0.0
 	self._cure_stage = 0
+	self._zombie_reinforce_waves = 0
 	self._zombie_next_mutate = 0
 	self._zombie_mutated = 0
 	self._zombie_extra_tick = 0
@@ -247,6 +253,9 @@ function Sim.add_human(self: any, key: string, display_name: string): number
 		self.o_troops[id] = Rules.PATIENT_ZERO_START_TROOPS
 	else
 		self.o_troops[id] = Rules.START_TROOPS_HUMAN
+		if self.game_mode == "zombie" and self.team_mode and self.team_names[Defs.TEAM_COALITION] ~= nil then
+			self:_set_team(id, Defs.TEAM_COALITION)
+		end
 	end
 	return id
 end
@@ -306,11 +315,12 @@ function Sim.add_bot_player(self: any, display_name: string, smart: boolean?): n
 	end
 	self.o_ai[id] = 1
 	self.o_bot[id] = 1
-	self.o_skill[id] = if smart == false then Sim.NOVICE_SKILL else Sim.SMART_SKILL
+	local is_smart = if self.game_mode == "zombie" then true else (smart ~= false)
+	self.o_skill[id] = if is_smart then Sim.SMART_SKILL else Sim.NOVICE_SKILL
 	self.o_troops[id] = self:_start_troops_of(id)
 	-- spawn when this many spawn-phase ticks are left (between 85% and 15% of the phase)
-	local total = self.spawn_total
-	self._bot_spawn_at[id] = self.rng:randi_range(math.floor(total * 0.15), math.floor(total * 0.85))
+	local total = if self.solo then math.max(self.solo_countdown, 10) else self.spawn_total
+	self._bot_spawn_at[id] = self.rng:randi_range(math.max(1, math.floor(total * 0.15)), math.max(2, math.floor(total * 0.85)))
 	return id
 end
 
@@ -389,6 +399,9 @@ function Sim.take_over(self: any, old: number, target: number): boolean
 	-- username); its colour stays
 	local was = self.o_name[target]
 	self.o_name[target] = self.o_name[old]
+	if self.game_mode == "zombie" and self.o_team[old] == Defs.TEAM_COALITION then
+		self.o_team[target] = Defs.TEAM_COALITION
+	end
 	self:ev({ Ev.OWNER_ADD, target, self.o_name[target], self.o_color[target], Defs.KIND_HUMAN, self.o_team[target] })
 	self:msg(target, Defs.MSG_GOOD, "You took over " .. was)
 	return true
@@ -1315,6 +1328,9 @@ end
 --- Team games: a bot player's start, the nearest to a teammate already on the map of a few
 --- random starts; a random start when none is there yet.
 function Sim._team_start(self: any, id: number): number
+	if self.game_mode == "zombie" then
+		return self:_random_start(id)
+	end
 	local mates = {}
 	for o = 1, self.owner_total do
 		if o ~= id and self.o_spawned[o] == 1 and self.o_spawn_tile[o] >= 0 and self:same_team(id, o) then
@@ -1584,9 +1600,11 @@ function Sim._start_playing(self: any)
 	self:ev({ Ev.PHASE, Defs.PHASE_PLAYING, 0 })
 	if self.game_mode == "zombie" then
 		self._zombie_mutated = 0
+		self._zombie_reinforce_waves = 0
 		self.strain_level = 0
 		self._d_strain = 0
 		self.cure_pct = 0
+		self.cure_progress = 0.0
 		self._cure_stage = 0
 		self._d_cure = false
 		if self.zombie_role == "infected" then
@@ -1822,12 +1840,14 @@ function Sim._hive_rows(self: any): { { number } }
 	return out
 end
 
-function Sim._add_cure(self: any, delta: number, by: number, tile: number)
-	if self.game_mode ~= "zombie" or self.phase ~= Defs.PHASE_PLAYING or delta <= 0 then
+function Sim._set_cure_progress(self: any, next_prog: number, by: number, tile: number)
+	if self.game_mode ~= "zombie" or self.phase ~= Defs.PHASE_PLAYING then
 		return
 	end
+	local clamped = math.clamp(next_prog, 0.0, 100.0)
+	self.cure_progress = clamped
 	local prev = self.cure_pct or 0
-	local nxt = math.min(100, prev + delta)
+	local nxt = math.min(100, math.floor(clamped))
 	if nxt == prev then
 		return
 	end
@@ -1869,8 +1889,16 @@ function Sim._add_cure(self: any, delta: number, by: number, tile: number)
 				end
 			end
 		end
-		self:_game_over(winner, Defs.OVER_PLAGUE_PURGED, 0)
+		local wteam = if self.team_mode and self.team_names[Defs.TEAM_COALITION] ~= nil then Defs.TEAM_COALITION else 0
+		self:_game_over(winner, Defs.OVER_PLAGUE_PURGED, wteam)
 	end
+end
+
+function Sim._add_cure(self: any, delta: number, by: number, tile: number)
+	if delta <= 0 then
+		return
+	end
+	self:_set_cure_progress((self.cure_progress or self.cure_pct or 0.0) + delta, by, tile)
 end
 
 function Sim._on_hive_destroyed(self: any, old: number, by: number, tile: number)
@@ -1887,9 +1915,6 @@ function Sim._on_hive_destroyed(self: any, old: number, by: number, tile: number
 	end
 	table.insert(self._d_bio_fx, { "hive_purged", tile, old, by })
 	self._force_stats = true
-	if by == 0 or (by > 0 and by <= self.owner_total and not self:is_infected(by)) then
-		self:_add_cure(Rules.CURE_PER_HIVE or 25, by, tile)
-	end
 end
 
 function Sim._spawn_outbreaks(self: any, count: number)
@@ -2080,13 +2105,66 @@ function Sim._zombie_tick(self: any)
 		self.wave_num = 1
 		self.next_wave_tick = self.tick + Rules.ZOMBIE_WAVE_INTERVAL_TICKS
 		self._d_wave = 1
-		self:_spawn_outbreaks(if self.solo then 3 else 4)
+		self:_spawn_outbreaks(Rules.ZOMBIE_INITIAL_HIVES or 5)
 		self._d_outbreak = true
 		self._force_stats = true
 	elseif self._zombie_extra_tick > 0 and self.tick >= self._zombie_extra_tick then
 		self._zombie_extra_tick = 0
-		self:_spawn_outbreaks(1)
+		self:_spawn_outbreaks(2)
 		self._force_stats = true
+	end
+	-- Passive Global Cure synthesis from active Cure Research Labs (Defs.S_CURELAB) + secondary outbreak guard
+	if self.tick % 10 == 0 then
+		local total_labs = 0
+		local best_owner = 0
+		local best_lv = 0
+		local o_alive = self.o_alive
+		local o_alevel = self.o_alevel
+		for id = 1, self.owner_total do
+			if o_alive[id] == 1 and not self:is_infected(id) then
+				local lv = o_alevel[id * STRUCT_KINDS + Defs.S_CURELAB] or 0
+				if lv > 0 then
+					total_labs += lv
+					if lv > best_lv then
+						best_lv = lv
+						best_owner = id
+					end
+				end
+			end
+		end
+		if total_labs > 0 then
+			local lab_tile = if best_owner > 0 then (self.o_spawn_tile[best_owner] or -1) else -1
+			if best_owner > 0 then
+				local labs = self:structs_of(best_owner, Defs.S_CURELAB)
+				if #labs > 0 then
+					lab_tile = labs[1].tile
+				end
+			end
+			self:_set_cure_progress((self.cure_progress or 0.0) + Rules.cure_rate_per_sec(total_labs), best_owner, lab_tile)
+			if self.phase ~= Defs.PHASE_PLAYING then
+				return
+			end
+		end
+		-- Prevent accidental 1-2 minute wipeouts: if all infected factions fall before Cure reaches 75%, dormant spores erupt!
+		if
+			self.outbreak_spawned
+			and (self.cure_pct or 0) < 75
+			and (self._zombie_reinforce_waves or 0) < (Rules.ZOMBIE_RESERVE_WAVES or 3)
+		then
+			local z_alive = 0
+			for id = 1, self.owner_total do
+				if o_alive[id] == 1 and self:is_infected(id) then
+					z_alive += 1
+					break
+				end
+			end
+			if z_alive == 0 then
+				self._zombie_reinforce_waves = (self._zombie_reinforce_waves or 0) + 1
+				self:_spawn_outbreaks(3)
+				self._d_hives_dirty = true
+				self._force_stats = true
+			end
+		end
 	end
 	local waves_halted = (self.cure_pct or 0) >= (Rules.CURE_NO_WAVES_PCT or 66)
 	if not waves_halted and self.outbreak_spawned and self.next_wave_tick > 0 and self.tick >= self.next_wave_tick then
@@ -2176,13 +2254,13 @@ function Sim._check_victory(self: any)
 			return
 		end
 		if self.outbreak_spawned and zombie_alive == 0 then
-			self:_game_over(if best_survivor > 0 then best_survivor else best, Defs.OVER_PLAGUE_PURGED, 0)
+			local wteam = if self.team_mode and self.team_names[Defs.TEAM_COALITION] ~= nil then Defs.TEAM_COALITION else 0
+			self:_game_over(if best_survivor > 0 then best_survivor else best, Defs.OVER_PLAGUE_PURGED, wteam)
 			return
 		end
 	end
-	if best > 0 and bt >= Rules.WIN_SHARE * goal_land then
-		local wt = if self.game_mode == "zombie" and self:is_infected(best) then Defs.TEAM_ZOMBIE else team
-		self:_game_over(best, Defs.OVER_DOMINATION, wt)
+	if self.game_mode ~= "zombie" and best > 0 and bt >= Rules.WIN_SHARE * goal_land then
+		self:_game_over(best, Defs.OVER_DOMINATION, team)
 		return
 	end
 	if self.time_limit_ticks > 0 and self.tick >= self.time_limit_ticks then
@@ -2207,7 +2285,7 @@ function Sim._check_victory(self: any)
 			end
 		end
 		if any_spawned and not any_alive then
-			self:_game_over(best, Defs.OVER_DEFEATED, team)
+			self:_game_over(best, Defs.OVER_DEFEATED, if self.game_mode == "zombie" then Defs.TEAM_ZOMBIE else team)
 		elseif any_spawned and not any_present then
 			self:_game_over(best, Defs.OVER_ABANDONED, team)
 		end

@@ -26,6 +26,7 @@
 -- structure alone, where every SAM shot on the map used to redraw every plate.)
 local RS = game:GetService("ReplicatedStorage")
 local Airfront = RS:WaitForChild("Airfront")
+local Defs = require(Airfront:WaitForChild("Core"):WaitForChild("Defs")) :: any
 local Rules = require(Airfront:WaitForChild("Core"):WaitForChild("Rules")) :: any
 local Sprites = require(Airfront:WaitForChild("Assets"):WaitForChild("MapSprites")) :: any
 --- Sprites.shapes_one is used once it is known to have loaded (an image still in moderation would leave
@@ -329,12 +330,21 @@ function StructureLayer._style(self: any, p: Plate, s: any, building: boolean)
 		return
 	end
 	p.state_key = key
-	local shapes, icons, col = Sprites.shapes, Sprites.icons, k
+	local shapes, icons = Sprites.shapes, Sprites.icons
+	local plate_col = if k == Defs.S_ANTIDOTE
+		then 7
+		elseif k == Defs.S_CURELAB then 8
+		else math.clamp(k, 0, shapes.cols - 1)
 	local fill_col, rim_col
 	if building then
 		fill_col, rim_col = StructureLayer.CONSTRUCT_FILL, StructureLayer.CONSTRUCT_BORDER
 	else
 		local c = st:owner_color(s.owner)
+		if k == Defs.S_ANTIDOTE then
+			c = c:Lerp(Color3.fromRGB(6, 214, 240), 0.65)
+		elseif k == Defs.S_CURELAB then
+			c = c:Lerp(Color3.fromRGB(192, 108, 255), 0.72)
+		end
 		fill_col = value_scale(c, StructureLayer.FILL_V)
 		local b = if s.owner == st.local_owner then c else border_color(c)
 		rim_col = value_scale(b, StructureLayer.BORDER_V)
@@ -342,7 +352,7 @@ function StructureLayer._style(self: any, p: Plate, s: any, building: boolean)
 	local plate = p.frame
 	local cell = shapes.cell
 	plate.ImageRectSize = Vector2.new(cell, cell)
-	plate.ImageRectOffset = Vector2.new(col * cell, 0)
+	plate.ImageRectOffset = Vector2.new(plate_col * cell, 0)
 	if one then
 		plate.Image = ONE.id
 		plate.ImageColor3 = fill_col
@@ -362,16 +372,22 @@ function StructureLayer._style(self: any, p: Plate, s: any, building: boolean)
 		local f = fill :: ImageLabel
 		f.Visible = true
 		f.Image = shapes.id
-		f.ImageRectOffset = Vector2.new(col * cell, cell)
+		f.ImageRectOffset = Vector2.new(plate_col * cell, cell)
 		f.ImageRectSize = Vector2.new(cell, cell)
 		f.ImageColor3 = fill_col
 	end
-	p.glyph.Image = icons.id
-	local ic = icons.cell
-	p.glyph.ImageRectOffset = Vector2.new(col * ic, 0)
-	p.glyph.ImageRectSize = Vector2.new(ic, ic)
+	if k == Defs.S_CURELAB and Sprites.ui ~= nil and Sprites.ui.curelab ~= nil then
+		p.glyph.Image = Sprites.ui.curelab
+		p.glyph.ImageRectOffset = Vector2.zero
+		p.glyph.ImageRectSize = Vector2.zero
+	else
+		p.glyph.Image = icons.id
+		local ic = icons.cell
+		p.glyph.ImageRectOffset = Vector2.new(plate_col * ic, 0)
+		p.glyph.ImageRectSize = Vector2.new(ic, ic)
+	end
 	-- the glyph spans ICON_FILL / SHAPE_SCALE of the plate
-	local g = ICON_FILL[k + 1] / SHAPE_SCALE[k + 1]
+	local g = (ICON_FILL[k + 1] or 0.8) / (SHAPE_SCALE[k + 1] or 1.2)
 	p.glyph.Size = UDim2.fromScale(g, g)
 	local lv = s.level or 1
 	if lv >= 2 then

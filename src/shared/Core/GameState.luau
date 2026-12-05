@@ -541,6 +541,20 @@ function GameState.active_hive_count(self: GameState): number
 	return n
 end
 
+function GameState.active_cure_lab_levels(self: GameState): number
+	local total = 0
+	local cur = self.tick
+	for _, s in self.structures do
+		if s.kind == Defs.S_CURELAB and s.active_tick <= cur then
+			local o = self.owners[s.owner]
+			if o ~= nil and o.alive and not self:is_infected(s.owner) then
+				total += s.level or 1
+			end
+		end
+	end
+	return total
+end
+
 function GameState.hive_status(self: GameState, id: number): { tile: number, hp: number, frozen_until: number }?
 	return self.hive_info[id]
 end

@@ -120,31 +120,39 @@ function SimNukes.install(C)
 		if kind < 0 or kind == N_WARHEAD or kind == N_SHELL or t < 0 or t >= self.N then
 			return false
 		end
+		local is_antidote = kind == Defs.N_ANTIDOTE
+		if is_antidote then
+			if self.game_mode ~= "zombie" or self:is_infected(id) or not self:claimable(t) then
+				return false
+			end
+		end
 		-- the Arsenal's munitions need their unlock (SimArsenal)
 		if not self:has_unlock(id, Defs.NUKE_UNLOCK[kind] or 0) then
 			self:msg(id, Defs.MSG_INFO, string.format("Unlock the %s in the Arsenal first", nuke_title(kind)))
 			return false
 		end
-		-- a strike (air strike, slug) leaves its own structure, takes no land and costs nothing
+		-- a strike (air strike, slug, antidote drop) leaves its own structure and leaves no fallout
 		local strike = Rules.NUKE_FLAT[kind] == true
 		local tg = readi32(self.owner, t * 4)
-		if tg == id then
-			self:msg(
-				id,
-				Defs.MSG_INFO,
-				if strike then "You can't strike your own land" else "You can't nuke your own land"
-			)
-			return false
-		end
-		if tg ~= 0 and self:allied(id, tg) then
-			self:msg(
-				id,
-				Defs.MSG_INFO,
-				if self:same_team(id, tg)
-					then (if strike then "You can't strike a teammate" else "You can't nuke a teammate")
-					else (if strike then "You can't strike an ally" else "You can't nuke an ally")
-			)
-			return false
+		if not is_antidote then
+			if tg == id then
+				self:msg(
+					id,
+					Defs.MSG_INFO,
+					if strike then "You can't strike your own land" else "You can't nuke your own land"
+				)
+				return false
+			end
+			if tg ~= 0 and self:allied(id, tg) then
+				self:msg(
+					id,
+					Defs.MSG_INFO,
+					if self:same_team(id, tg)
+						then (if strike then "You can't strike a teammate" else "You can't nuke a teammate")
+						else (if strike then "You can't strike an ally" else "You can't nuke an ally")
+				)
+				return false
+			end
 		end
 		-- Team games: no atom or hydrogen bomb with a teammate's
 		-- structure inside its outer radius

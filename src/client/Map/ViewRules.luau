@@ -88,6 +88,10 @@ function ViewRules.airfield_range(): number
 	return if type(Rules.launch_range) == "function" then Rules.launch_range(Defs.N_AIRSTRIKE) else 156
 end
 
+function ViewRules.antidote_range(): number
+	return if type(Rules.launch_range) == "function" then Rules.launch_range(Defs.N_ANTIDOTE) else 350
+end
+
 --- Defense-post protection radius (tiles).
 function ViewRules.defense_range(): number
 	if type(Rules.defense_range) == "function" then
