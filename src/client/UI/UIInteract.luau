@@ -823,7 +823,7 @@ function UIInteract.confirm_ghost(self: any)
 		self:_float(I18n.t("antidote_dropped"), "attack", T().CYAN, at)
 	elseif UIRules.is_nuke(kind) then
 		ctx:send({ type = "nuke", kind = kind, tile = self._ghost_tile })
-		self:_float(UIRules.TITLES[kind] .. " launched", kind, T().RED, at)
+		self:_float(I18n.t("ui_launched_fmt", ctx.rules:title_of(kind)), kind, T().RED, at)
 	else
 		self:_send_build(kind, tonumber(pl.tile) or self._ghost_tile, pl, at)
 	end
@@ -1074,10 +1074,10 @@ function UIInteract.on_radial(self: any, id: string, tile: number)
 		ctx:send({ type = "build", kind = k, tile = tile, amount = if n > 1 then n else nil })
 		self:_float(
 			string.format(
-				"%s%s  ·  %s gold",
-				UIRules.TITLES[k],
+				"%s%s  ·  %s",
+				ctx.rules:title_of(k),
 				if n > 1 then string.format(" ×%d", n) else "",
-				T().fmt_cost(cost)
+				I18n.t("tt_gold_fmt", T().fmt_cost(cost))
 			),
 			k,
 			T().GOLD,
@@ -1091,11 +1091,10 @@ function UIInteract.on_radial(self: any, id: string, tile: number)
 		local n = math.max(1, tonumber(amt) or 1)
 		ctx:send({ type = "nuke", kind = nk, tile = tile, amount = if n > 1 then n else nil })
 		self:_float(
-			string.format(
-				"%s%s launched at %s",
-				UIRules.TITLES[nk],
-				if n > 1 then string.format(" ×%d", n) else "",
-				s:owner_name(own)
+			I18n.t(
+				"ui_launched_at_fmt",
+				ctx.rules:title_of(nk) .. (if n > 1 then string.format(" ×%d", n) else ""),
+				I18n.owner_name(s:owner_name(own))
 			),
 			nk,
 			T().RED,

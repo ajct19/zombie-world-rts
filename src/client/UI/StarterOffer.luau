@@ -29,6 +29,7 @@ end
 local Starter = shared("Data", "Starter")
 local Catalog = shared("Data", "Arsenal")
 local Products = shared("Data", "Products")
+local I18n = shared("Data", "I18n")
 local Art: any = (function()
 	local ok, m = pcall(shared, "Assets", "ArsenalArt")
 	return if ok and type(m) == "table" then m else {}
@@ -202,7 +203,7 @@ function StarterOffer._build(self)
 	new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, tag)
 	self._tag = tag
 	self._tag_text = text(tag, {
-		Text = "LIMITED-TIME OFFER",
+		Text = I18n.t("starter_tag"),
 		FontFace = FONT_H,
 		TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -210,17 +211,18 @@ function StarterOffer._build(self)
 		ZIndex = 64,
 	})
 	local title = text(win, {
-		Text = "STARTER PACK",
+		Text = I18n.t("starter_title"),
 		FontFace = FONT_H,
-		TextSize = 40,
+		TextSize = 36,
 		Position = UDim2.fromOffset(22, 44),
 		Size = UDim2.fromOffset(380, 46),
 		ZIndex = 63,
 	})
 	new("UIGradient", { Color = ColorSequence.new(WHITE, GOLD_LIGHT), Rotation = 90 }, title)
 	new("UIStroke", { Color = Color3.fromRGB(40, 12, 4), Thickness = 2, Transparency = 0.35 }, title)
+	self._title_lbl = title
 	self._sub = text(win, {
-		Text = "Three Arsenal unlocks, yours for good.",
+		Text = I18n.t("starter_sub"),
 		FontFace = FONT_M,
 		TextSize = 14,
 		TextColor3 = MUTED,
@@ -257,8 +259,8 @@ function StarterOffer._build(self)
 		Size = UDim2.fromOffset(96, 32),
 		ZIndex = 71,
 	})
-	text(sticker, {
-		Text = "OFF",
+	self._off_lbl = text(sticker, {
+		Text = I18n.t("starter_off"),
 		FontFace = FONT_H,
 		TextSize = 14,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -346,8 +348,8 @@ function StarterOffer._build(self)
 	})
 	new("UIStroke", { Color = Color3.fromRGB(60, 30, 0), Thickness = 2, Transparency = 0.3 }, self._price)
 	-- the clock
-	text(win, {
-		Text = "ENDS  IN",
+	self._ends_lbl = text(win, {
+		Text = I18n.t("starter_ends_in"),
 		FontFace = FONT_H,
 		TextSize = 13,
 		TextColor3 = Color3.fromRGB(255, 120, 110),
@@ -366,7 +368,7 @@ function StarterOffer._build(self)
 		ZIndex = 63,
 	})
 	self._gone = text(win, {
-		Text = "Then it's gone for good.",
+		Text = I18n.t("starter_gone"),
 		FontFace = FONT_M,
 		TextSize = 12,
 		TextColor3 = MUTED,
@@ -391,9 +393,9 @@ function StarterOffer._build(self)
 	new("UIStroke", { Color = INK, Thickness = 2, Transparency = 0.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, buy)
 	self._buy_scale = new("UIScale", {}, buy)
 	self._buy_text = text(buy, {
-		Text = "BUY NOW",
+		Text = I18n.t("ars_buy"),
 		FontFace = FONT_H,
-		TextSize = 24,
+		TextSize = 22,
 		TextColor3 = INK,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.fromScale(1, 1),
@@ -428,7 +430,7 @@ function StarterOffer._build(self)
 	-- NOT NOW
 	local later = new("TextButton", {
 		Name = "Later",
-		Text = "NOT NOW",
+		Text = I18n.t("starter_not_now"),
 		FontFace = FONT_B,
 		TextSize = 14,
 		TextColor3 = MUTED,
@@ -442,6 +444,7 @@ function StarterOffer._build(self)
 	later.Activated:Connect(function()
 		self:close()
 	end)
+	self._later_btn = later
 end
 
 --- Hover grows, a press squeezes (raw buttons: the kit's own feel isn't on them).
@@ -507,19 +510,23 @@ function StarterOffer._tile(_self, win: Instance, it: any, x: number, y: number)
 		Size = UDim2.fromOffset(iw, ih),
 		ZIndex = 63,
 	}, tile)
-	text(tile, {
-		Text = it.title,
+	local tkey = "ars_" .. it.key .. "_title"
+	local tloc = I18n.t(tkey)
+	local pkey = "ars_" .. it.key .. "_plain"
+	local ploc = I18n.t(pkey)
+	local title_lbl = text(tile, {
+		Text = if tloc ~= tkey then tloc else it.title,
 		FontFace = FONT_H,
-		TextSize = 15,
+		TextSize = 14,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Position = UDim2.fromOffset(4, 128),
 		Size = UDim2.fromOffset(W_ - 8, 20),
 		ZIndex = 63,
 	})
 	local line = text(tile, {
-		Text = it.tagline,
+		Text = if ploc ~= pkey then ploc else it.tagline,
 		FontFace = FONT_M,
-		TextSize = 12,
+		TextSize = 11,
 		TextColor3 = Color3.fromRGB(214, 222, 240),
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -532,20 +539,20 @@ function StarterOffer._tile(_self, win: Instance, it: any, x: number, y: number)
 		Name = "Owned",
 		BackgroundColor3 = Color3.fromRGB(38, 170, 90),
 		Position = UDim2.fromOffset(6, 6),
-		Size = UDim2.fromOffset(58, 18),
+		Size = UDim2.fromOffset(64, 18),
 		Visible = false,
 		ZIndex = 64,
 	}, tile)
 	new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, owned)
-	text(owned, {
-		Text = "OWNED",
+	local owned_lbl = text(owned, {
+		Text = I18n.t("ars_owned"),
 		FontFace = FONT_H,
-		TextSize = 11,
+		TextSize = 10,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.fromScale(1, 1),
 		ZIndex = 65,
 	})
-	return { tile = tile, art = art, line = line, owned = owned, it = it, y = 66 }
+	return { tile = tile, art = art, title = title_lbl, line = line, owned = owned, owned_lbl = owned_lbl, it = it, y = 66 }
 end
 
 function StarterOffer.bind(self, s: any)
@@ -610,6 +617,31 @@ function StarterOffer.close(self)
 	self.closed:Fire()
 end
 
+function StarterOffer.refresh_locale(self)
+	if self._tag_text ~= nil then
+		self._tag_text.Text = I18n.t("starter_tag")
+	end
+	if self._title_lbl ~= nil then
+		self._title_lbl.Text = I18n.t("starter_title")
+	end
+	if self._sub ~= nil then
+		self._sub.Text = I18n.t("starter_sub")
+	end
+	if self._off_lbl ~= nil then
+		self._off_lbl.Text = I18n.t("starter_off")
+	end
+	if self._ends_lbl ~= nil then
+		self._ends_lbl.Text = I18n.t("starter_ends_in")
+	end
+	if self._gone ~= nil then
+		self._gone.Text = I18n.t("starter_gone")
+	end
+	if self._later_btn ~= nil then
+		self._later_btn.Text = I18n.t("starter_not_now")
+	end
+	self:refresh()
+end
+
 --- Prices, the owned items and the button's state.
 function StarterOffer.refresh(self)
 	local price, regular, off = StarterOffer.prices()
@@ -622,15 +654,28 @@ function StarterOffer.refresh(self)
 	for key, t in self._tiles do
 		local have = inv ~= nil and inv.unlocks ~= nil and inv.unlocks[key] == true
 		t.owned.Visible = have
+		if t.owned_lbl ~= nil then
+			t.owned_lbl.Text = I18n.t("ars_owned")
+		end
+		if t.title ~= nil then
+			local tkey = "ars_" .. t.it.key .. "_title"
+			local tloc = I18n.t(tkey)
+			t.title.Text = if tloc ~= tkey then tloc else t.it.title
+		end
 		t.art.ImageTransparency = if have then 0.35 else 0
 		if have then
-			t.line.Text = "Owned already: you get its price in Stars"
+			t.line.Text = I18n.t("starter_owned_stars")
 		else
-			t.line.Text = t.it.tagline
+			local pkey = "ars_" .. t.it.key .. "_plain"
+			local ploc = I18n.t(pkey)
+			t.line.Text = if ploc ~= pkey then ploc else t.it.tagline
 		end
 	end
 	local p = self._pending
-	self._buy_text.Text = if p == nil then "BUY NOW" elseif p.phase == "granting" then "UNLOCKING…" else "…"
+	self._buy_text.Text = if p == nil
+		then I18n.t("ars_buy")
+		elseif p.phase == "granting" then I18n.t("starter_unlocking")
+		else "…"
 	self:_tick_clock()
 end
 

@@ -31,6 +31,7 @@ local Signal = UITheme.core("Signal")
 local IS_ROBLOX = typeof(game) == "Instance"
 local Airfront: any = if IS_ROBLOX then (game :: any):GetService("ReplicatedStorage"):WaitForChild("Airfront") else nil
 local Cosmetics: any = if IS_ROBLOX then require(Airfront.Data.Cosmetics) else (require :: any)("../../shared/Data/Cosmetics")
+local I18n: any = if IS_ROBLOX then require(Airfront.Data.I18n) else (require :: any)("../../shared/Data/I18n")
 local Model: any = ChestView.Model
 local TweenService = if IS_ROBLOX then game:GetService("TweenService") else nil
 local RunService = if IS_ROBLOX then game:GetService("RunService") else nil
@@ -283,7 +284,7 @@ function CrateOpening._build(self)
 	self._new = new("TextLabel", {
 		Name = "New",
 		BackgroundColor3 = Color3.fromRGB(235, 64, 64),
-		Text = "NEW!",
+		Text = I18n.t("crate_new_badge"),
 		FontFace = FONT_B,
 		TextColor3 = Color3.new(1, 1, 1),
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -343,7 +344,7 @@ function CrateOpening._build(self)
 	self._hint_text = new("TextLabel", {
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
-		Text = "TAP TO OPEN",
+		Text = I18n.t("crate_tap_open"),
 		FontFace = FONT_B,
 		TextColor3 = Color3.new(1, 1, 1),
 		TextTransparency = 1,
@@ -381,21 +382,21 @@ function CrateOpening._build(self)
 	local row = UITheme.hbox(10)
 	row:set_alignment(W.ALIGN_CENTER)
 	self._row = row
-	self._wear_b = UITheme.button("WEAR IT", "PrimaryButton", "check", 48.0)
+	self._wear_b = UITheme.button(I18n.t("crate_wear"), "PrimaryButton", "check", 48.0)
 	self._wear_b.pressed:Connect(function()
 		if self._item then
 			self.wear:Fire(self._item)
 		end
 	end)
 	row:add_child(self._wear_b)
-	self._again_b = UITheme.button("OPEN ANOTHER", "GlassButton", "robux", 48.0)
+	self._again_b = UITheme.button(I18n.t("crate_open_next"), "GlassButton", "robux", 48.0)
 	self._again_b.pressed:Connect(function()
 		if self._phase == "choose" then
 			self.again:Fire()
 		end
 	end)
 	row:add_child(self._again_b)
-	self._done_b = UITheme.button("DONE", "GlassButton", "", 48.0)
+	self._done_b = UITheme.button(I18n.t("crate_done"), "GlassButton", "", 48.0)
 	self._done_b.pressed:Connect(function()
 		self:close()
 	end)
@@ -758,7 +759,7 @@ function CrateOpening._idle(self, gen: number): boolean
 	self._phase = "idle"
 	self._idle_st = { t = 0.0, next = 0.3, wt = -1.0 }
 	local touch = UserInputService ~= nil and UserInputService.TouchEnabled and not UserInputService.MouseEnabled
-	self._hint_text.Text = if touch then "TAP TO OPEN" else "CLICK TO OPEN"
+	self._hint_text.Text = I18n.t(if touch then "crate_tap_open" else "crate_click_open")
 	tween(self._hint, 0.25, { BackgroundTransparency = 0.25 })
 	tween(self._hint_text, 0.25, { TextTransparency = 0 })
 	tween(self._hint_stroke, 0.25, { Transparency = 0.2 })
@@ -1037,16 +1038,19 @@ function CrateOpening._reveal(self, gen: number)
 		tween(self._shine_grad, 0.9, { Offset = Vector2.new(1, 0) }, Enum.EasingStyle.Sine)
 	end
 	-- NEW! (never a duplicate)
+	self._new.Text = I18n.t("crate_new_badge")
 	self._new.Visible = true
 	self._new_scale.Scale = 0
 	tween(self._new_scale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
 	-- the words
-	self._rarity.Text = string.upper(rar.name)
+	local rk = "locker_rar_" .. tostring(rid)
+	local rloc = I18n.t(rk)
+	self._rarity.Text = string.upper(if rloc ~= rk then rloc else rar.name)
 	self._rarity.TextColor3 = col:Lerp(Color3.new(1, 1, 1), 0.15)
 	self._rarity_scale.Scale = 1.6
 	tween(self._rarity_scale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
 	self._name.Text = if it then it.name else "?"
-	self._kind.Text = if it and it.kind == "flag" then "FLAG · SHOWN BY YOUR NAME" else "TERRITORY SKIN"
+	self._kind.Text = I18n.t(if it and it.kind == "flag" then "crate_kind_flag" else "crate_kind_skin")
 	for i, l in { self._rarity, self._name, self._kind } do
 		local p = l.Position
 		l.Position = p + UDim2.fromOffset(0, S * 0.03)
@@ -1096,21 +1100,36 @@ function CrateOpening._show_item(self, it: any)
 	end
 end
 
+function CrateOpening.refresh_locale(self)
+	if self._new ~= nil then
+		self._new.Text = I18n.t("crate_new_badge")
+	end
+	if self._done_b ~= nil then
+		self._done_b:set_text(I18n.t("crate_done"))
+	end
+	if self.is_open then
+		self:refresh_buttons()
+	end
+end
+
 --- The buttons under the card: WEAR IT (unless worn) · the next crate · DONE.
 function CrateOpening.refresh_buttons(self)
 	local info = if self.info_of then self.info_of() else (self._info or {})
 	local it = Cosmetics.item(self._item)
 	local wearing = it ~= nil and info.wearing ~= nil and info.wearing(it.kind) == it.id
 	self._wear_b:set_disabled(wearing)
-	self._wear_b:set_text(if wearing then "WEARING" else "WEAR IT")
+	self._wear_b:set_text(I18n.t(if wearing then "locker_wearing" else "crate_wear"))
 	self._again_b:set_visible(info.can_more == true)
 	if (info.crates or 0) > 0 then
 		self._again_b:set_icon("crate")
-		self._again_b:set_text(if info.crates > 1 then string.format("OPEN NEXT (%d)", info.crates) else "OPEN NEXT")
+		self._again_b:set_text(
+			if info.crates > 1 then I18n.t("crate_open_next_fmt", info.crates) else I18n.t("crate_open_next")
+		)
 	else
 		self._again_b:set_icon("robux")
-		self._again_b:set_text(string.format("ANOTHER · %d", info.price or 49))
+		self._again_b:set_text(I18n.t("crate_another_fmt", info.price or 49))
 	end
+	self._done_b:set_text(I18n.t("crate_done"))
 	self:_layout()
 end
 

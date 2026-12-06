@@ -446,6 +446,11 @@ function UIRoot._on_lang_changed(self)
 		"map_picker",
 		"target_card",
 		"unit_card",
+		"help",
+		"locker",
+		"starter",
+		"flag_shop",
+		"crate_opening",
 	}) do
 		local panel = (self :: any)[k]
 		if panel ~= nil and type(panel.refresh_locale) == "function" then

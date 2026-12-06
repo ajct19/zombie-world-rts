@@ -155,6 +155,15 @@ local function show_item(img: ImageLabel, it: any)
 end
 Locker.show_item = show_item
 
+local function rar_name(r: any): string
+	if r == nil then
+		return ""
+	end
+	local k = "locker_rar_" .. tostring(r.id)
+	local loc = UICtx.t(k)
+	return if loc ~= k then loc else tostring(r.name or "")
+end
+
 function Locker.new(c: any)
 	local self = setmetatable({}, Locker.__mt)
 	W.Control._init(self)
@@ -173,7 +182,7 @@ function Locker.new(c: any)
 	self:set_anchors_and_offsets_preset(W.PRESET_FULL_RECT)
 	self:set_mouse_filter(W.MOUSE_STOP)
 	self:set_visible(false)
-	self._dim = W.ColorRect.new(UITheme.rgba(0.01, 0.015, 0.05, 0.78))
+	self._dim = W.ColorRect.new(UITheme.SCRIM)
 	self._dim:set_anchors_and_offsets_preset(W.PRESET_FULL_RECT)
 	self._dim.gui_input:Connect(function(e)
 		-- (a press on the window's own ground reaches the dim too: only one outside it closes)
@@ -187,15 +196,16 @@ function Locker.new(c: any)
 	end)
 	self:add_child(self._dim)
 	self._panel = GlassPanel.new(22.0, 20.0, 18, true, 34)
-	self._panel:set_tint(UITheme.rgba(0.045, 0.065, 0.13, 0.96))
+	self._panel:set_tint(UITheme.GLASS_SOLID)
 	self:add_child(self._panel)
 	local v = UITheme.vbox(12)
 	self._v = v
 	self._panel:add_child(v)
 	-- head: title, owned count, close
 	local head = UITheme.hbox(12)
-	local title = UITheme.label("LOCKER", 20, 800, UITheme.TEXT, 3)
+	local title = UITheme.label(UICtx.t("locker_title"), 20, 800, UITheme.TEXT, 3)
 	title.size_flags_vertical = W.SHRINK_CENTER
+	self._title_lbl = title
 	head:add_child(title)
 	self._count = UITheme.label("", 13, 600, UITheme.TEXT_2)
 	self._count.size_flags_horizontal = W.EXPAND_FILL
@@ -224,8 +234,9 @@ function Locker.new(c: any)
 	body:add_child(right)
 	local tabs = UITheme.hbox(6)
 	self._tabs = {}
-	for i, t in ipairs(Locker.TABS) do
-		local chip = UITheme.button(t[1], "ChipButton", "", 32.0)
+	local tab_keys = { "locker_tab_skins", "locker_tab_flags" }
+	for i, _t in ipairs(Locker.TABS) do
+		local chip = UITheme.button(UICtx.t(tab_keys[i]), "ChipButton", "", 32.0)
 		chip.toggle_mode = true
 		chip:set_font_size(12)
 		chip:set_pressed_no_signal(i == self._tab)
@@ -268,7 +279,7 @@ function Locker.new(c: any)
 	pad.PaddingTop = UDim.new(0, 2)
 	pad.PaddingLeft = UDim.new(0, 2)
 	pad.Parent = sf
-	self._foot = UITheme.label("Flags: Wikimedia Commons (public domain)", 11, 500, UITheme.TEXT_3)
+	self._foot = UITheme.label(UICtx.t("locker_foot"), 11, 500, UITheme.TEXT_3)
 	v:add_child(self._foot)
 	-- Roblox: the purchase prompt (the session's signals: bind, once UIRoot has one)
 	if IS_ROBLOX then
@@ -331,10 +342,10 @@ function Locker._build_crate(self, parent: any)
 	self._art:set_mouse_filter(W.MOUSE_IGNORE)
 	self._art.size_flags_horizontal = W.SHRINK_CENTER
 	v:add_child(self._art)
-	self._crate_title = UITheme.label("COSMETIC CRATE", 16, 800, UITheme.TEXT, 2)
+	self._crate_title = UITheme.label(UICtx.t("locker_crate_title"), 16, 800, UITheme.TEXT, 2)
 	self._crate_title:set_alignment(W.ALIGN_CENTER)
 	v:add_child(self._crate_title)
-	self._crate_sub = UITheme.label("A territory skin or a flag you don't own yet", 12, 500, UITheme.TEXT_2)
+	self._crate_sub = UITheme.label(UICtx.t("locker_crate_sub"), 12, 500, UITheme.TEXT_2)
 	self._crate_sub:set_alignment(W.ALIGN_CENTER)
 	self._crate_sub:set_autowrap(true)
 	self._crate_sub:set_min_size(Vector2.new(Locker.CRATE_W - 32, 0))
@@ -343,18 +354,20 @@ function Locker._build_crate(self, parent: any)
 	local odds = UITheme.vbox(3)
 	self._odds_box = odds
 	self._odds = {}
+	self._odds_names = {}
 	self._odds_labels = {}
 	for _, r in Cosmetics.RARITIES do
 		local row = UITheme.hbox(8)
 		local sw = UITheme.swatch(c3(r.color), 10.0, 3)
 		sw.size_flags_vertical = W.SHRINK_CENTER
 		row:add_child(sw)
-		local name = UITheme.label(r.name, 12, 600, UITheme.TEXT)
+		local name = UITheme.label(rar_name(r), 12, 600, UITheme.TEXT)
 		name.size_flags_horizontal = W.EXPAND_FILL
 		row:add_child(name)
 		local pct = UITheme.label("", 12, 700, UITheme.TEXT)
 		row:add_child(pct)
 		self._odds[r.id] = pct
+		self._odds_names[r.id] = { label = name, rarity = r }
 		table.insert(self._odds_labels, name)
 		table.insert(self._odds_labels, pct)
 		odds:add_child(row)
@@ -439,11 +452,11 @@ function Locker._refresh_crate(self)
 	local inv = self:_inv()
 	local total = #Cosmetics.all()
 	local owned = Cosmetics.crate_owned(inv.owned)
-	self._count:set_text(string.format("%d of %d unlocked", owned, total))
+	self._count:set_text(UICtx.t("locker_unlocked_fmt", owned, total))
 	for _, e in Cosmetics.odds(inv.owned) do
 		local l = self._odds[e.rarity.id]
 		if l then
-			l:set_text(if e.left > 0 then string.format("%.0f%%", e.odds * 100) else "all owned")
+			l:set_text(if e.left > 0 then string.format("%.0f%%", e.odds * 100) else UICtx.t("locker_all_owned"))
 		end
 	end
 	local all_owned = owned >= total
@@ -459,40 +472,40 @@ function Locker._refresh_crate(self)
 	local save10 = if packs then self:_pack_saving(total - owned, "crate10") else nil
 	self._buy3:set_visible(save ~= nil and (self._tight or 0) < 2)
 	if save ~= nil then
-		self._buy3:set_text(string.format("%d  ·  %d CRATES", Prices.robux("crate3"), Products.crate3.count or 3))
+		self._buy3:set_text(UICtx.t("locker_pack_fmt", Prices.robux("crate3"), Products.crate3.count or 3))
 	end
 	self._buy10:set_visible(save10 ~= nil and (self._tight or 0) < 3)
 	if save10 ~= nil then
-		self._buy10:set_text(string.format("%d  ·  %d CRATES", Prices.robux("crate10"), Products.crate10.count or 10))
+		self._buy10:set_text(UICtx.t("locker_pack_fmt", Prices.robux("crate10"), Products.crate10.count or 10))
 	end
 	-- (the note names the bigger saving)
 	local pack_n = if save10 ~= nil then Products.crate10.count or 10 else Products.crate3.count or 3
 	save = save10 or save
 	if busy then
 		self._buy:set_icon("")
-		self._buy:set_text("OPENING…")
+		self._buy:set_text(UICtx.t("locker_opening"))
 	elseif waiting > 0 then
 		self._buy:set_icon("crate")
-		self._buy:set_text(if waiting > 1 then string.format("OPEN CRATE (%d)", waiting) else "OPEN CRATE")
+		self._buy:set_text(if waiting > 1 then UICtx.t("locker_open_many_fmt", waiting) else UICtx.t("locker_open_one"))
 	else
 		self._buy:set_icon("robux")
 		self._buy:set_text(tostring(self:_price()))
 	end
 	if not allowed then
-		self._note:set_text("Crates aren't available in your country. What you own stays yours.")
+		self._note:set_text(UICtx.t("locker_restricted"))
 	elseif all_owned then
-		self._note:set_text("You own every skin and flag.")
+		self._note:set_text(UICtx.t("locker_own_all"))
 	elseif waiting <= 0 and prod == Products.crate_first then
-		self._note:set_text(string.format("Your first crate: %d instead of %d", self:_price(), Prices.robux("crate")))
+		self._note:set_text(UICtx.t("locker_first_fmt", self:_price(), Prices.robux("crate")))
 	elseif save ~= nil then
 		-- (phones: one line; the crate card is all the height a phone has)
 		self._note:set_text(
 			if self.ctx.compact
-				then string.format("%d crates save %d", pack_n, save)
-				else string.format("%d crates save %d  ·  Never a duplicate", pack_n, save)
+				then UICtx.t("locker_save_short_fmt", pack_n, save)
+				else UICtx.t("locker_save_full_fmt", pack_n, save)
 		)
 	else
-		self._note:set_text("Never a duplicate")
+		self._note:set_text(UICtx.t("locker_no_dup"))
 	end
 end
 
@@ -728,7 +741,7 @@ function Locker._card(self, it: any, order: number, slot: string): TextButton
 	name.TextSize = math.floor(12 * s)
 	name.TextColor3 = Color3.new(1, 1, 1)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
-	name.Text = if it then it.name else "None"
+	name.Text = if it then it.name else UICtx.t("locker_none")
 	name.Position = UDim2.new(0, math.floor(8 * s), 1, -math.floor(34 * s))
 	name.Size = UDim2.new(1, -math.floor(16 * s), 0, math.floor(16 * s))
 	name.ZIndex = 42
@@ -741,7 +754,11 @@ function Locker._card(self, it: any, order: number, slot: string): TextButton
 		then UITheme.color3(UITheme.to_rgba(UITheme.AMBER))
 		elseif rar and owned then c3(rar.color)
 		else Color3.fromRGB(150, 158, 180)
-	sub.Text = if equipped then "WEARING" elseif not owned then "LOCKED" elseif rar then string.upper(rar.name) else ""
+	sub.Text = if equipped
+		then UICtx.t("locker_wearing")
+		elseif not owned then UICtx.t("locker_locked")
+		elseif rar then string.upper(rar_name(rar))
+		else ""
 	sub.Position = UDim2.new(0, math.floor(8 * s), 1, -math.floor(18 * s))
 	sub.Size = UDim2.new(1, -math.floor(16 * s), 0, math.floor(12 * s))
 	sub.ZIndex = 42
@@ -837,6 +854,38 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Open / close / layout
 -- ---------------------------------------------------------------------------------------------
+
+function Locker.refresh_locale(self)
+	if self._title_lbl ~= nil then
+		self._title_lbl:set_text(UICtx.t("locker_title"))
+	end
+	if self._tabs ~= nil then
+		if self._tabs[1] ~= nil then
+			self._tabs[1]:set_text(UICtx.t("locker_tab_skins"))
+		end
+		if self._tabs[2] ~= nil then
+			self._tabs[2]:set_text(UICtx.t("locker_tab_flags"))
+		end
+	end
+	if self._foot ~= nil then
+		self._foot:set_text(UICtx.t("locker_foot"))
+	end
+	if self._crate_title ~= nil then
+		self._crate_title:set_text(UICtx.t("locker_crate_title"))
+	end
+	if self._crate_sub ~= nil then
+		self._crate_sub:set_text(UICtx.t("locker_crate_sub"))
+	end
+	if self._odds_names ~= nil then
+		for _, entry in self._odds_names do
+			entry.label:set_text(rar_name(entry.rarity))
+		end
+	end
+	if self.is_open then
+		self:_refresh_crate()
+		self:_rebuild()
+	end
+end
 
 function Locker.open(self)
 	if self.is_open then

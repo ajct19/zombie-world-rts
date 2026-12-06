@@ -121,7 +121,7 @@ function FlagShop.new(c: any)
 	self:set_anchors_and_offsets_preset(W.PRESET_FULL_RECT)
 	self:set_mouse_filter(W.MOUSE_STOP)
 	self:set_visible(false)
-	self._dim = W.ColorRect.new(UITheme.rgba(0.01, 0.015, 0.05, 0.78))
+	self._dim = W.ColorRect.new(UITheme.SCRIM)
 	self._dim:set_anchors_and_offsets_preset(W.PRESET_FULL_RECT)
 	self._dim.gui_input:Connect(function(e)
 		-- (a press on the window's own ground reaches the dim too: only one outside it closes)
@@ -131,16 +131,17 @@ function FlagShop.new(c: any)
 	end)
 	self:add_child(self._dim)
 	self._panel = GlassPanel.new(22.0, 18.0, 18, true, 34)
-	self._panel:set_tint(UITheme.rgba(0.045, 0.065, 0.13, 0.96))
+	self._panel:set_tint(UITheme.GLASS_SOLID)
 	self:add_child(self._panel)
 	local v = UITheme.vbox(10)
 	self._v = v
 	self._panel:add_child(v)
 	local head = UITheme.hbox(12)
-	local title = UITheme.label("FLAG SHOP", 20, 800, UITheme.TEXT, 3)
+	local title = UITheme.label(UICtx.t("shop_flag_title"), 20, 800, UITheme.TEXT, 3)
 	title.size_flags_vertical = W.SHRINK_CENTER
+	self._title_lbl = title
 	head:add_child(title)
-	self._sub = UITheme.label("New flags every day", 13, 600, UITheme.TEXT_2)
+	self._sub = UITheme.label(UICtx.t("fshop_sub"), 13, 600, UITheme.TEXT_2)
 	self._sub.size_flags_horizontal = W.EXPAND_FILL
 	self._sub.size_flags_vertical = W.SHRINK_CENTER
 	head:add_child(self._sub)
@@ -467,7 +468,7 @@ function FlagShop._bundle(self, order: number, sid: string)
 	local title = new("TextLabel", {
 		BackgroundTransparency = 1,
 		FontFace = FONT_H,
-		Text = string.format("ALL %d %s FLAGS", of, string.upper(set.name)),
+		Text = UICtx.t("fshop_all_set_fmt", of, string.upper(set.name)),
 		TextColor3 = WHITE,
 		TextSize = px(14),
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -478,8 +479,8 @@ function FlagShop._bundle(self, order: number, sid: string)
 	local sub = new("TextLabel", {
 		BackgroundTransparency = 1,
 		FontFace = FONT,
-		Text = (if off > 0 then string.format("Save %d%%", off) else "One price")
-			.. (if have > 0 then "  ·  ones you own pay back Stars" else ""),
+		Text = (if off > 0 then UICtx.t("fshop_save_pct_fmt", off) else UICtx.t("fshop_one_price"))
+			.. (if have > 0 then UICtx.t("fshop_owned_stars") else ""),
 		TextColor3 = Color3.fromRGB(120, 230, 150),
 		TextSize = px(11),
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -605,10 +606,12 @@ function FlagShop._card(self, parent: Instance, key: string, pos: Vector2, size:
 		Size = UDim2.fromOffset(px(cs.X - 16), px(name_size + 4)),
 		ZIndex = 42,
 	}, card)
+	local rk = "locker_rar_" .. tostring(rar.id)
+	local rloc = UICtx.t(rk)
 	local sub = new("TextLabel", {
 		BackgroundTransparency = 1,
 		FontFace = FONT_M,
-		Text = string.upper(rar.name),
+		Text = string.upper(if rloc ~= rk then rloc else rar.name),
 		TextColor3 = rc,
 		TextSize = px(if hero then 12 else 10),
 		Position = UDim2.fromOffset(px(8), px(8 + fh + 9 + name_size)),
@@ -620,7 +623,7 @@ function FlagShop._card(self, parent: Instance, key: string, pos: Vector2, size:
 		local chip = new("TextLabel", {
 			BackgroundColor3 = GOLD,
 			FontFace = FONT_H,
-			Text = "FEATURED",
+			Text = UICtx.t("fshop_featured"),
 			TextColor3 = Color3.fromRGB(40, 24, 0),
 			TextSize = px(11),
 			Position = UDim2.fromOffset(px(14), px(14)),
@@ -656,7 +659,11 @@ function FlagShop._card(self, parent: Instance, key: string, pos: Vector2, size:
 		Padding = UDim.new(0, px(4)),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, row)
-	local text = if wearing then "WEARING" elseif owned then "WEAR" elseif pending then "..." else nil
+	local text = if wearing
+		then UICtx.t("locker_wearing")
+		elseif owned then UICtx.t("fshop_wear")
+		elseif pending then "..."
+		else nil
 	local parts = { btn }
 	if text == nil then
 		local icon = new("ImageLabel", {
@@ -722,7 +729,7 @@ function FlagShop._rebuild(self)
 	local order = 0
 	for _, set in c.sets do
 		order += 1
-		self:_section(order, string.upper(set.name) .. "  ·  LIMITED", PUMPKIN, set.ends, "ENDS IN ")
+		self:_section(order, UICtx.t("fshop_limited_fmt", string.upper(set.name)), PUMPKIN, set.ends, UICtx.t("fshop_ends_in_prefix"))
 		order += 1
 		self:_bundle(order, set.id)
 		order += 1
@@ -733,7 +740,7 @@ function FlagShop._rebuild(self)
 		table.insert(keys, "shopset_" .. set.id)
 	end
 	order += 1
-	self:_section(order, "TODAY'S FLAGS", WHITE, (c.day + 1) * Shop.DAY_S, "NEW IN ")
+	self:_section(order, UICtx.t("fshop_today"), WHITE, (c.day + 1) * Shop.DAY_S, UICtx.t("fshop_new_in_prefix"))
 	order += 1
 	self:_grid(order, c.daily)
 	for _, k in c.daily do
@@ -764,6 +771,18 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Open / close / layout
 -- ---------------------------------------------------------------------------------------------
+
+function FlagShop.refresh_locale(self)
+	if self._title_lbl ~= nil then
+		self._title_lbl:set_text(UICtx.t("shop_flag_title"))
+	end
+	if self._sub ~= nil then
+		self._sub:set_text(UICtx.t("fshop_sub"))
+	end
+	if self.is_open then
+		self:_rebuild()
+	end
+end
 
 function FlagShop.open(self)
 	if self.is_open then

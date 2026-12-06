@@ -1407,9 +1407,13 @@ function UITheme.icon(icon_name: string): string?
 				return (require :: any)("../../shared/Assets/UiIcons")
 			end)
 			if ok and type(m) == "table" then
-				_icons = m
+				_icons = table.clone(m)
 			end
 		end
+		_icons.biolab = _icons.biolab or _icons.airfield
+		_icons.curelab = _icons.curelab or _icons.globe
+		_icons.antidote = _icons.antidote or _icons.airstrike or _icons.boat
+		_icons.spore = _icons.spore or _icons.skull
 	end
 	local id = _icons[icon_name]
 	return if type(id) == "string" and id ~= "" then id else nil

@@ -707,7 +707,7 @@ function TitleScreen._build_dock(self)
 	end)
 	self._q_surv, self._q_inf, self._q_cls = q_surv, q_inf, q_cls
 
-	self._help = UITheme.button("HOW TO PLAY", "GlassButton", "help", 62.0)
+	self._help = UITheme.button(UICtx.t("title_how_to_play"), "GlassButton", "help", 62.0)
 	self._help:set_font_size(13)
 	self._help.pressed:Connect(function()
 		self.show_help:Fire()
@@ -1412,6 +1412,9 @@ function TitleScreen.refresh_locale(self)
 	if self._public_cap ~= nil then
 		self._public_cap:set_text(UICtx.t("title_public_matches"))
 	end
+	if self._help ~= nil then
+		self._help:set_text(UICtx.t("title_how_to_play"))
+	end
 	if self._credits ~= nil then
 		self._credits:set_text(UICtx.t(if self.ctx.compact then "title_credits_short" else "title_credits"))
 	end
@@ -1423,6 +1426,9 @@ function TitleScreen.refresh_locale(self)
 	end
 	if self._shop_btn ~= nil and type(self._shop_btn.refresh_locale) == "function" then
 		self._shop_btn:refresh_locale()
+	end
+	if self._starter_btn ~= nil and type(self._starter_btn.refresh_locale) == "function" then
+		self._starter_btn:refresh_locale()
 	end
 	if self._party ~= nil and type(self._party.refresh_locale) == "function" then
 		self._party:refresh_locale()

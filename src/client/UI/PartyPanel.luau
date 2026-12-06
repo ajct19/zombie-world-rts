@@ -102,6 +102,7 @@ function PartyPanel.new(c: any)
 
 	-- the invite list
 	local lp = GlassPanel.new(16.0, 14.0, 16, true, 40)
+	lp:set_tint(UITheme.GLASS_SOLID)
 	self._list = lp
 	self:add_child(lp)
 	local lv = T.vbox(10)
@@ -110,9 +111,10 @@ function PartyPanel.new(c: any)
 	local lic = T.icon_rect("users", 20.0, T.CYAN)
 	lic.size_flags_vertical = W.SHRINK_CENTER
 	lh:add_child(lic)
-	local lt = T.label("INVITE TO PARTY", 16, 800, T.TEXT, 2)
+	local lt = T.label(UICtx.t("party_inv_title"), 16, 800, T.TEXT, 2)
 	lt.size_flags_horizontal = W.EXPAND_FILL
 	lt.size_flags_vertical = W.SHRINK_CENTER
+	self._list_title = lt
 	lh:add_child(lt)
 	local close = T.button("", "GhostButton", "close", 40.0)
 	close.expand_icon = true
@@ -124,7 +126,7 @@ function PartyPanel.new(c: any)
 	end)
 	lh:add_child(close)
 	lv:add_child(lh)
-	self._roblox_btn = T.button("INVITE ROBLOX FRIENDS", "PrimaryButton", "users", 42.0)
+	self._roblox_btn = T.button(UICtx.t("party_inv_friends"), "PrimaryButton", "users", 42.0)
 	self._roblox_btn:set_font_size(13)
 	self._roblox_btn:add_theme_constant_override("icon_max_width", 16)
 	self._roblox_btn.pressed:Connect(function()
@@ -134,13 +136,13 @@ function PartyPanel.new(c: any)
 		end)
 	end)
 	lv:add_child(self._roblox_btn)
-	local note = T.label("Friends who accept join you on this server.", 11, 500, T.TEXT_3)
+	local note = T.label(UICtx.t("party_inv_note"), 11, 500, T.TEXT_3)
 	note:set_alignment(W.ALIGN_CENTER)
 	self._note = note
 	lv:add_child(note)
-	self._list_caption = T.caption("On this server", 11, T.TEXT_2)
+	self._list_caption = T.caption(UICtx.t("party_on_server"), 11, T.TEXT_2)
 	lv:add_child(self._list_caption)
-	self._list_empty = T.label("Nobody else is on this server yet.", 12, 500, T.TEXT_2)
+	self._list_empty = T.label(UICtx.t("party_nobody"), 12, 500, T.TEXT_2)
 	lv:add_child(self._list_empty)
 	-- the players scroll once they no longer fit on screen (friends first)
 	self._list_scroll = Scroll.new()
@@ -220,7 +222,7 @@ function PartyPanel.set_state(self, st: any)
 		local crown = T.icon_rect(if m.leader then "crown" else "users", 14.0, if m.leader then T.AMBER else T.TEXT_3)
 		crown.size_flags_vertical = W.SHRINK_CENTER
 		row:add_child(crown)
-		local nm = T.label(tostring(m.name) .. (if m.uid == me then "  (you)" else ""), 13, 600, T.TEXT)
+		local nm = T.label(tostring(m.name) .. (if m.uid == me then UICtx.t("party_you_suffix") else ""), 13, 600, T.TEXT)
 		nm.text_overrun_behavior = W.OVERRUN_ELLIPSIS
 		nm.clip_text = true
 		nm.size_flags_horizontal = W.EXPAND_FILL
@@ -242,12 +244,12 @@ function PartyPanel.set_state(self, st: any)
 	clear(self._invites)
 	for _, inv in if type(st.invites) == "table" then st.invites else {} do
 		local box = T.vbox(4)
-		local who = T.label(tostring(inv.name) .. " invited you", 12, 600, T.CYAN)
+		local who = T.label(UICtx.t("party_invited_you_fmt", tostring(inv.name)), 12, 600, T.CYAN)
 		who.text_overrun_behavior = W.OVERRUN_ELLIPSIS
 		who.clip_text = true
 		box:add_child(who)
 		local row = T.hbox(6)
-		local yes = T.button("JOIN", "PrimaryButton", "check", 32.0)
+		local yes = T.button(UICtx.t("party_join"), "PrimaryButton", "check", 32.0)
 		yes:set_font_size(12)
 		yes:add_theme_constant_override("icon_max_width", 12)
 		yes.size_flags_horizontal = W.EXPAND_FILL
@@ -255,7 +257,7 @@ function PartyPanel.set_state(self, st: any)
 			self:_act("accept", inv.uid)
 		end)
 		row:add_child(yes)
-		local no = T.button("NO", "GhostButton", "close", 32.0)
+		local no = T.button(UICtx.t("party_no"), "GhostButton", "close", 32.0)
 		no:set_font_size(12)
 		no:add_theme_constant_override("icon_max_width", 10)
 		no.pressed:Connect(function()
@@ -297,6 +299,21 @@ function PartyPanel.refresh_locale(self)
 	end
 	if self._leave_btn ~= nil then
 		self._leave_btn:set_text(UICtx.t("party_leave"))
+	end
+	if self._list_title ~= nil then
+		self._list_title:set_text(UICtx.t("party_inv_title"))
+	end
+	if self._roblox_btn ~= nil then
+		self._roblox_btn:set_text(UICtx.t("party_inv_friends"))
+	end
+	if self._note ~= nil then
+		self._note:set_text(UICtx.t("party_inv_note"))
+	end
+	if self._list_caption ~= nil then
+		self._list_caption:set_text(UICtx.t("party_on_server"))
+	end
+	if self._list_empty ~= nil then
+		self._list_empty:set_text(UICtx.t("party_nobody"))
 	end
 	self:set_state(self.state)
 end
@@ -352,7 +369,7 @@ function PartyPanel._refresh_list(self)
 		local row = T.hbox(8)
 		local friend = friends[p.UserId] == true
 		local nm = T.label(
-			(if p.DisplayName ~= "" then p.DisplayName else p.Name) .. (if friend then "  · friend" else ""),
+			(if p.DisplayName ~= "" then p.DisplayName else p.Name) .. (if friend then UICtx.t("party_friend_suffix") else ""),
 			13,
 			600,
 			if friend then T.CYAN else T.TEXT
@@ -364,7 +381,12 @@ function PartyPanel._refresh_list(self)
 		nm:set_min_size(Vector2.new(150, 0))
 		row:add_child(nm)
 		local sent = self._sent[p.UserId] ~= nil and now - self._sent[p.UserId] < PartyPanel.SENT_S
-		local b = T.button(if sent then "SENT" else "INVITE", if sent then "GhostButton" else "GlassButton", "", 34.0)
+		local b = T.button(
+			UICtx.t(if sent then "party_sent" else "party_invite"),
+			if sent then "GhostButton" else "GlassButton",
+			"",
+			34.0
+		)
 		b:set_font_size(12)
 		b:set_min_size(Vector2.new(84, 34))
 		b:set_disabled(sent)

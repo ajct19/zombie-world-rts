@@ -186,9 +186,10 @@ local function Rules()
 	return UICtx.core("Rules")
 end
 
---- Numbers in the help text come from Rules, so the text follows balance changes.
-function HelpOverlay._fill_rules(text: string): string
+--- Numbers and device verbs in the help text come from Rules and I18n, so text follows balance & locale changes.
+function HelpOverlay._fill_rules(text: string, touch: boolean?): string
 	local R = Rules()
+	local is_touch = touch == true
 	return UIRules.format(text, {
 		traitor_s = tostring(Defs.round(R.TRAITOR_TICKS / R.TICK_RATE)),
 		traitor_def = tostring(Defs.round(R.TRAITOR_DEFENSE_DEBUFF * 100.0)),
@@ -200,9 +201,14 @@ function HelpOverlay._fill_rules(text: string): string
 			Defs.round((tonumber(UIRules.rules_const("WARSHIP_RETREAT_FRAC", 0.75)) or 0.75) * 100.0)
 		),
 		post_shoot = if UIRules.rules_const("DEFENSE_POST_SHOOTS", false) == true
-			then " Defense Posts also fire on enemy boats in range."
+			then UICtx.t("help_post_shoot")
 			else "",
 		win = tostring(Defs.round(R.WIN_SHARE * 100.0)),
+		click = UICtx.t(if is_touch then "help_verb_click_t" else "help_verb_click_d"),
+		click_low = UICtx.t(if is_touch then "help_verb_click_low_t" else "help_verb_click_low_d"),
+		rclick = UICtx.t(if is_touch then "help_verb_rclick_t" else "help_verb_rclick_d"),
+		ratio_keys = UICtx.t(if is_touch then "help_ratio_keys_t" else "help_ratio_keys_d"),
+		build_keys = UICtx.t(if is_touch then "help_build_keys_t" else "help_build_keys_d"),
 	})
 end
 
@@ -211,103 +217,73 @@ HelpOverlay.SECTIONS = {
 		icon = "skull",
 		color = "green",
 		wide = true,
-		zombie_help = true,
-		title = "Zombie Plague Mode",
-		text = "",
+		zombie_objects = true,
+		title_key = "help_zombie_title",
+		body_key = "help_zombie_text",
 	},
 	{
 		icon = "target",
 		color = "amber",
-		title = "Pick your start",
-		text = "Click any unclaimed land to place your capital. Solo games deploy 5 seconds after you choose; until then you can move it.",
+		title_key = "help_s2_title",
+		body_key = "help_s2_body",
 	},
 	{
 		icon = "attack",
 		color = "orange",
-		title = "Expand & attack",
-		text = "Click neutral land beside you to expand, or a nation you border to attack it. The Attack bar sets the share of troops you send (Q / E, or Shift + wheel). Troops regrow on their own, fastest well below your cap.",
+		title_key = "help_s3_title",
+		body_key = "help_s3_body",
 	},
 	{
 		icon = "boat",
 		color = "cyan",
-		title = "Boats",
-		text = "Click a coast you can't reach by land and a transport sails from your nearest shore, landing troops for a beachhead. Warships (built from a Port) patrol where you send them: they hit transports first, then warships, then trade ships, which they capture for gold. Below {ws_retreat}% health a warship returns to port and heals near your ports; kills earn it veterancy. Click one of yours, then the sea, to move it.{post_shoot}",
+		title_key = "help_s4_title",
+		body_key = "help_s4_body",
 	},
 	{
 		icon = "alliance",
 		color = "violet",
-		title = "Alliances & betrayal",
-		text = "Right-click a nation to propose an alliance. Allies can't attack each other and can donate troops. Breaking an alliance brands you a Traitor for {traitor_s} s: everyone knows, and attacks against you cost only {traitor_def}% of the troops and land faster.",
+		title_key = "help_s5_title",
+		body_key = "help_s5_body",
 	},
 	{
 		icon = "city",
 		color = "gold",
-		title = "Build your economy",
 		builds = true,
 		wide = true,
-		text = "Gold flows from your land, factories and trade. Structures get pricier the more you own and need room ({spacing} tiles apart); place them on your own land with the command bar (1 – 7) or the action menu. Land near a Defense Post costs attackers {def_mag}× the troops and {def_cost}× the time.",
+		title_key = "help_s6_title",
+		body_key = "help_s6_body",
+	},
+	{
+		icon = "arsenal",
+		color = "amber",
+		arsenal_builds = true,
+		wide = true,
+		title_key = "help_s7_title",
+		body_key = "help_s7_body",
 	},
 	{
 		icon = "atom",
 		color = "red",
-		title = "Nukes & SAMs",
-		text = "A Missile Silo lets you launch Atom bombs, Hydrogen bombs and MIRVs. Blasts erase troops and structures and leave fallout: land that stays poisoned until someone re-conquers it, slowly and at a high cost. SAM Launchers shoot down bombs aimed inside their range ({sam_r} tiles); MIRV warheads can't be stopped.",
+		title_key = "help_s8_title",
+		body_key = "help_s8_body",
 	},
 	{
 		icon = "crown",
 		color = "gold",
-		title = "Win at 80%",
-		text = "Hold {win}% of the world's land to win (fallout doesn't count). Multiplayer matches end after 40 minutes and the largest nation wins. Lose all your land and you're out.",
+		title_key = "help_s9_title",
+		body_key = "help_s9_body",
 	},
 }
---- The "Credits & licence" card, last: the AGPL's Appropriate Legal Notices (a copyright notice, no
---- warranty, that the game may be shared under the licence, where the licence is) and the credits
---- (2026-10-25: the AGPL licence and its notices and the copyright notice; the flags, map icons, sprites
---- and effects are RoWorld's own or public domain since that day, and the World map since 2026-10-26).
---- NOTICE.md and LICENSE in the source have the full text.
-HelpOverlay.LEGAL = {
-	"BioFront: Zombie World RTS is a modified fork of RoWorld (lukechatton/roworld) and OpenFront. © OpenFront and Contributors. RoWorld changes © 2026 Snick Co.",
-	"This software is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3 (LICENSE). It comes with ABSOLUTELY NO WARRANTY.",
-	"Maps made with Natural Earth and NOAA ETOPO1 data (public domain). Country flags from Wikimedia Commons (public domain). Music courtesy of APM Music.",
-	"BioFront is not affiliated with or endorsed by OpenFront or RoWorld.",
+HelpOverlay.LEGAL_KEYS = {
+	"help_legal_1",
+	"help_legal_2",
+	"help_legal_3",
+	"help_legal_4",
 }
 HelpOverlay.SOURCE_REPO = "ajct19/zombie-world-rts"
---- The card that pops up over the repo name when it's pressed (2026-10-25), and how long it stays.
-HelpOverlay.SOURCE_TIP = {
-	title = "Source code (GNU AGPL-3.0)",
-	body = "Open-source repository on GitHub: " .. HelpOverlay.SOURCE_REPO,
-}
 HelpOverlay.SOURCE_TIP_S = 4.0
-
--- Roblox: Esc opens Roblox's own menu (games never receive it), so cancel is X or right-click;
--- Backspace (retreat) and WASD / +- are Roblox-port keys the original's list didn't show (review P2-4).
-HelpOverlay.KEYS_DESKTOP = {
-	{ "Click", "Expand, attack or send a boat" },
-	{ "Right-click", "Action menu" },
-	{ "Drag", "Rotate the globe" },
-	{ "WASD / Arrows", "Pan the globe" },
-	{ "Wheel / + −", "Zoom" },
-	{ "1 – 0", "Build & nukes" },
-	{ "Q / E", "Attack share −/+" },
-	{ "Space", "Attack at cursor" },
-	{ "Backspace", "Retreat your latest attack" },
-	{ "X / Right-click", "Cancel" },
-	{ "H", "This help" },
-	{ "Tab", "Leaderboard" },
-	{ "M", "Music" },
-	{ "Home", "Center on your nation" },
-	{ "Click a warship", "Then click the sea to move it" },
-}
-HelpOverlay.KEYS_TOUCH = {
-	{ "Tap", "Expand, attack or send a boat" },
-	{ "Long-press", "Action menu" },
-	{ "Drag", "Rotate the globe" },
-	{ "Pinch", "Zoom" },
-	{ "Tap a slot", "Tap the globe, then ✓" },
-	{ "Tap your land", "Inspect" },
-	{ "Tap a warship", "Then tap the sea to move it" },
-	{ "Tap an ally", "Donate or break the alliance" },
-}
+HelpOverlay.KEYS_DESKTOP_COUNT = 15
+HelpOverlay.KEYS_TOUCH_COUNT = 8
 
 local COLORS = {
 	amber = "AMBER",
@@ -349,7 +325,7 @@ function HelpOverlay.new(c: any)
 		Selectable = false,
 		ZIndex = 1,
 	}, self.gui)
-	self._dim = W.ColorRect.new(UITheme.rgba(0.01, 0.015, 0.05, 0.72))
+	self._dim = W.ColorRect.new(UITheme.SCRIM)
 	self._dim:set_anchors_and_offsets_preset(W.PRESET_FULL_RECT)
 	self._dim:set_mouse_filter(W.MOUSE_STOP)
 	self._dim.gui_input:Connect(function(e)
@@ -360,7 +336,7 @@ function HelpOverlay.new(c: any)
 	end)
 	self:add_child(self._dim)
 	self._panel = GlassPanel.new(0.0, 0.0, 18, true, 34)
-	self._panel:set_tint(UITheme.rgba(0.045, 0.065, 0.13, 0.94))
+	self._panel:set_tint(UITheme.GLASS_SOLID)
 	self:add_child(self._panel)
 	return self
 end
@@ -464,6 +440,41 @@ local function card_panel(mh: number, mv: number)
 	return card
 end
 
+function HelpOverlay._item_grid(self, entries: { { icon: string, color: Color3, title: string, blurb: string } })
+	local g = Grid.new(if self.ctx.compact then 1 else 2, 18, 10)
+	g.size_flags_horizontal = W.EXPAND_FILL
+	for _, e in ipairs(entries) do
+		local item = UITheme.hbox(10)
+		item.size_flags_horizontal = W.EXPAND_FILL
+		local chip = W.Panel.new()
+		chip:set_mouse_filter(W.MOUSE_IGNORE)
+		chip:set_min_size(Vector2.new(30, 30))
+		chip.size_flags_vertical = W.SHRINK_BEGIN
+		chip:add_theme_stylebox_override(
+			"panel",
+			UITheme.flat(UITheme.c(e.color, 0.12), 8, UITheme.c(e.color, 0.35), 1)
+		)
+		local ic = UITheme.icon_rect(e.icon, 16.0, e.color)
+		ic.size_flags_horizontal = W.SHRINK_CENTER
+		ic.size_flags_vertical = W.SHRINK_CENTER
+		chip:add_child(ic)
+		item:add_child(chip)
+		local tv = UITheme.vbox(2)
+		tv.size_flags_horizontal = W.EXPAND_FILL
+		local tl = UITheme.label(e.title, 13, 700)
+		tl:set_autowrap(true)
+		tl:set_min_size(Vector2.new(180, 0))
+		tv:add_child(tl)
+		local bl = UITheme.label(e.blurb, 12, 500, UITheme.TEXT_3)
+		bl:set_autowrap(true)
+		bl:set_min_size(Vector2.new(180, 0))
+		tv:add_child(bl)
+		item:add_child(tv)
+		g:add_child(item)
+	end
+	return g
+end
+
 function HelpOverlay._section(self, n: number, d: any)
 	local ctx = self.ctx
 	local c = col(d.color)
@@ -472,54 +483,84 @@ function HelpOverlay._section(self, n: number, d: any)
 	local h = UITheme.hbox(14)
 	card:add_child(h)
 	h:add_child(self:_medallion(d.icon, c))
-	local v = UITheme.vbox(5)
+	local v = UITheme.vbox(8)
 	v.size_flags_horizontal = W.EXPAND_FILL
 	local tr = UITheme.hbox(8)
 	local num = UITheme.label(string.format("%02d", n), 12, 800, c, 1)
 	num.size_flags_vertical = W.SHRINK_CENTER
 	tr:add_child(num)
-	local title = if d.zombie_help then UICtx.t("help_zombie_title") else d.title
-	tr:add_child(UITheme.label(title, 16, 700))
+	local title = UICtx.t(d.title_key)
+	local tlbl = UITheme.label(title, 16, 700)
+	tlbl:set_autowrap(true)
+	tlbl.size_flags_horizontal = W.EXPAND_FILL
+	tr:add_child(tlbl)
 	v:add_child(tr)
-	local body = if d.zombie_help then UICtx.t("help_zombie_text") else HelpOverlay._fill_rules(d.text)
-	if ctx.touch then
-		body = body:gsub("Right%-click", "Long-press"):gsub("Click", "Tap"):gsub("click", "tap")
-		body = body:gsub(" %(Q / E, or Shift %+ wheel%)", ""):gsub(" with the command bar %(1 – 7%)", " with BUILD")
-	end
+	local body = HelpOverlay._fill_rules(UICtx.t(d.body_key), ctx.touch)
 	local t = UITheme.label(body, 13, 500, UITheme.TEXT_2)
 	t:set_autowrap(true)
 	t:set_min_size(Vector2.new(220, 0))
 	v:add_child(t)
-	if d.builds then
-		local g = Grid.new(if ctx.compact then 1 else 2, 18, 8)
-		g.size_flags_horizontal = W.EXPAND_FILL
+	if d.zombie_objects then
+		v:add_child(self:_item_grid({
+			{
+				icon = "skull",
+				color = UITheme.BIO_EMERALD,
+				title = UICtx.t("help_zobj_hive_t"),
+				blurb = UICtx.t("help_zobj_hive_b"),
+			},
+			{
+				icon = "defense",
+				color = UITheme.GOLD,
+				title = UICtx.t("bunker_title"),
+				blurb = UICtx.t("bunker_blurb"),
+			},
+			{
+				icon = "biolab",
+				color = UITheme.CYAN,
+				title = UICtx.t("unit_biolab_title"),
+				blurb = UIRules.blurb("biolab"),
+			},
+			{
+				icon = "antidote",
+				color = UITheme.CYAN,
+				title = UICtx.t("unit_antidote_title"),
+				blurb = UIRules.blurb("antidote"),
+			},
+			{
+				icon = "curelab",
+				color = UITheme.VIOLET,
+				title = UICtx.t("unit_curelab_title"),
+				blurb = UIRules.blurb("curelab"),
+			},
+			{
+				icon = "spore",
+				color = UITheme.BIO_EMERALD,
+				title = UICtx.t("help_zobj_spore_t"),
+				blurb = UICtx.t("help_zobj_spore_b"),
+			},
+		}))
+	elseif d.builds then
+		local items = {}
 		for _, k in ipairs(UIRules.BUILD_KINDS) do
-			local item = UITheme.hbox(10)
-			item.size_flags_horizontal = W.EXPAND_FILL
-			local chip = W.Panel.new()
-			chip:set_mouse_filter(W.MOUSE_IGNORE)
-			chip:set_min_size(Vector2.new(30, 30))
-			chip.size_flags_vertical = W.SHRINK_BEGIN
-			chip:add_theme_stylebox_override(
-				"panel",
-				UITheme.flat(UITheme.c(UITheme.GOLD, 0.1), 8, UITheme.c(UITheme.GOLD, 0.3), 1)
-			)
-			local ic = UITheme.icon_rect(k, 16.0, UITheme.GOLD)
-			ic.size_flags_horizontal = W.SHRINK_CENTER
-			ic.size_flags_vertical = W.SHRINK_CENTER
-			chip:add_child(ic)
-			item:add_child(chip)
-			local tv = UITheme.vbox(0)
-			tv.size_flags_horizontal = W.EXPAND_FILL
-			tv:add_child(UITheme.label(UIRules.TITLES[k], 13, 700))
-			local bl = UITheme.label(UIRules.blurb(k), 12, 500, UITheme.TEXT_3)
-			bl:set_autowrap(true)
-			bl:set_min_size(Vector2.new(180, 0))
-			tv:add_child(bl)
-			item:add_child(tv)
-			g:add_child(item)
+			table.insert(items, {
+				icon = k,
+				color = UITheme.GOLD,
+				title = UICtx.t("unit_" .. k .. "_title"),
+				blurb = UIRules.blurb(k),
+			})
 		end
-		v:add_child(g)
+		v:add_child(self:_item_grid(items))
+	elseif d.arsenal_builds then
+		local items = {}
+		for _, k in ipairs(UIRules.ARSENAL) do
+			table.insert(items, {
+				icon = k,
+				color = UITheme.AMBER,
+				title = UICtx.t("unit_" .. k .. "_title"),
+				blurb = UIRules.blurb(k),
+			})
+		end
+		v:add_child(self:_item_grid(items))
 	end
 	h:add_child(v)
 	return card
@@ -563,12 +604,20 @@ function HelpOverlay._controls(self)
 	local lic = UITheme.icon_rect("layers", 18.0, UITheme.CYAN)
 	lic.size_flags_vertical = W.SHRINK_CENTER
 	hr:add_child(lic)
-	hr:add_child(UITheme.label("CONTROLS", 14, 800, UITheme.TEXT, 2))
+	hr:add_child(UITheme.label(UICtx.t("help_controls_title"), 14, 800, UITheme.TEXT, 2))
 	v:add_child(hr)
 	local cols = if ctx.compact then UITheme.vbox(16) else UITheme.hbox(32)
 	v:add_child(cols)
-	cols:add_child(self:_key_list("Mouse & keyboard", HelpOverlay.KEYS_DESKTOP))
-	cols:add_child(self:_key_list("Touch", HelpOverlay.KEYS_TOUCH))
+	local desktop_keys = {}
+	for i = 1, HelpOverlay.KEYS_DESKTOP_COUNT do
+		table.insert(desktop_keys, { UICtx.t("help_kd_" .. i .. "_k"), UICtx.t("help_kd_" .. i .. "_v") })
+	end
+	local touch_keys = {}
+	for i = 1, HelpOverlay.KEYS_TOUCH_COUNT do
+		table.insert(touch_keys, { UICtx.t("help_kt_" .. i .. "_k"), UICtx.t("help_kt_" .. i .. "_v") })
+	end
+	cols:add_child(self:_key_list(UICtx.t("help_ctrl_desktop"), desktop_keys))
+	cols:add_child(self:_key_list(UICtx.t("help_ctrl_touch"), touch_keys))
 	return card
 end
 
@@ -576,9 +625,9 @@ function HelpOverlay._legal(self)
 	local card = card_panel(18.0, 16.0)
 	local v = UITheme.vbox(8)
 	card:add_child(v)
-	v:add_child(UITheme.label("CREDITS & LICENCE", 14, 800, UITheme.TEXT, 2))
-	for _, para in ipairs(HelpOverlay.LEGAL) do
-		local t = UITheme.label(para, 12, 500, UITheme.TEXT_3)
+	v:add_child(UITheme.label(UICtx.t("help_legal_title"), 14, 800, UITheme.TEXT, 2))
+	for _, key in ipairs(HelpOverlay.LEGAL_KEYS) do
+		local t = UITheme.label(UICtx.t(key), 12, 500, UITheme.TEXT_3)
 		t:set_autowrap(true)
 		t:set_min_size(Vector2.new(220, 0))
 		t.size_flags_horizontal = W.EXPAND_FILL
@@ -587,12 +636,11 @@ function HelpOverlay._legal(self)
 	return card
 end
 
---- "Source  [<GitHub mark> lukechatton/roworld]", centred below the credits card. Games can't open web
---- links, so pressing the repo name pops up where to find it instead (SOURCE_TIP).
+--- "Source  [<GitHub mark> ajct19/zombie-world-rts]", centred below the credits card.
 function HelpOverlay._source(self)
 	local row = UITheme.hbox(4)
 	row.size_flags_horizontal = W.SHRINK_CENTER
-	local cap = UITheme.label("Source", 13, 500, UITheme.TEXT_3)
+	local cap = UITheme.label(UICtx.t("help_source_lbl"), 13, 500, UITheme.TEXT_3)
 	cap.size_flags_vertical = W.SHRINK_CENTER
 	row:add_child(cap)
 	local b = UITheme.button(HelpOverlay.SOURCE_REPO, "GhostButton", "github", 40.0)
@@ -609,7 +657,10 @@ end
 --- The tooltip card above the repo name (forced, so taps show it too); it hides after SOURCE_TIP_S,
 --- or with the window (the card drops an anchor that is no longer visible).
 function HelpOverlay._show_source_tip(self, b: any)
-	self.ctx:show_hint(b, HelpOverlay.SOURCE_TIP, true)
+	self.ctx:show_hint(b, {
+		title = UICtx.t("help_source_tip_title"),
+		body = UICtx.t("help_source_tip_body"),
+	}, true)
 	self._tip_serial = (self._tip_serial or 0) + 1
 	local serial = self._tip_serial
 	task.delay(HelpOverlay.SOURCE_TIP_S, function()
@@ -654,6 +705,13 @@ function HelpOverlay._key_list(self, title: string, keys: any)
 	end
 	v:add_child(g)
 	return v
+end
+
+function HelpOverlay.refresh_locale(self)
+	if self.is_open then
+		self:_build()
+		self:_place()
+	end
 end
 
 function HelpOverlay.apply_layout(self)

@@ -21,6 +21,7 @@ local Art: any = (function()
 	local ok, m = pcall(shared, "Assets", "ArsenalArt")
 	return if ok and type(m) == "table" then m else {}
 end)()
+local I18n = shared("Data", "I18n")
 local TweenService = if IS_ROBLOX then game:GetService("TweenService") else nil
 
 local StarterButton = W.class(W.Control)
@@ -136,8 +137,8 @@ function StarterButton._build(self)
 		Size = UDim2.fromOffset(iw, ih),
 		ZIndex = 4,
 	}, card)
-	text(card, {
-		Text = "STARTER PACK",
+	self._title_lbl = text(card, {
+		Text = I18n.t("starter_btn_title"),
 		TextSize = 17,
 		Position = UDim2.fromOffset(78, 7),
 		Size = UDim2.fromOffset(150, 20),
@@ -191,7 +192,7 @@ function StarterButton._build(self)
 		ZIndex = 5,
 	})
 	self._clock = text(card, {
-		Text = "ENDS IN 48:00:00",
+		Text = I18n.t("starter_ends_clock_fmt", "48:00:00"),
 		TextSize = 12,
 		TextColor3 = Color3.fromRGB(255, 232, 220),
 		Position = UDim2.fromOffset(78, 56),
@@ -313,6 +314,13 @@ function StarterButton.refresh(self)
 	self._off.Text = "-" .. tostring(off) .. "%"
 end
 
+function StarterButton.refresh_locale(self)
+	if self._title_lbl ~= nil then
+		self._title_lbl.Text = I18n.t("starter_btn_title")
+	end
+	self:refresh()
+end
+
 function StarterButton._process(self, dt: number)
 	if not self.visible then
 		return
@@ -325,7 +333,7 @@ function StarterButton._process(self, dt: number)
 			self:set_visible(false) -- (time's up: gone for good)
 			return
 		end
-		self._clock.Text = "ENDS IN " .. StarterOffer.clock(left)
+		self._clock.Text = I18n.t("starter_ends_clock_fmt", StarterOffer.clock(left))
 	end
 	self._sticker.Rotation = 14 + math.sin(self._t * 2.6) * 4
 	self._art.Rotation = math.sin(self._t * 1.7) * 3
