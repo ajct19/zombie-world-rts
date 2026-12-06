@@ -1024,6 +1024,8 @@ local function build(K_LIN: number): any
 	Rules.MIRV_SPREAD = trunc(1500.0 / K_LIN)
 	--- nukeAllianceBreakThreshold: 100 weighted full-size tiles (inner 1, outer 0.5) of an ally's land.
 	Rules.NUKE_ALLIANCE_BREAK_FULL = 100.0
+	--- Zombie Plague: auto-snap nuke/strike aim within 14 full-size tiles directly onto a live Bio-Hive (☣).
+	Rules.HIVE_NUKE_SNAP_FULL = 14.0
 
 	--- (inner, outer) blast radii in OUR tiles for nuke kind `kind`; MIRV: (0, spread).
 	--- (GDScript returned Vector2(inner, outer).)

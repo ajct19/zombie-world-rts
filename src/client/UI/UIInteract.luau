@@ -822,7 +822,7 @@ function UIInteract.confirm_ghost(self: any)
 		ctx:send({ type = "antidote_drop", tile = self._ghost_tile })
 		self:_float(I18n.t("antidote_dropped"), "attack", T().CYAN, at)
 	elseif UIRules.is_nuke(kind) then
-		ctx:send({ type = "nuke", kind = kind, tile = self._ghost_tile })
+		ctx:send({ type = "nuke", kind = kind, tile = tonumber(pl.tile) or self._ghost_tile })
 		self:_float(I18n.t("ui_launched_fmt", ctx.rules:title_of(kind)), kind, T().RED, at)
 	else
 		self:_send_build(kind, tonumber(pl.tile) or self._ghost_tile, pl, at)
@@ -1089,12 +1089,20 @@ function UIInteract.on_radial(self: any, id: string, tile: number)
 		local nk, amt = string.match(id, "^nuke:([%w_]+):?(%d*)$")
 		nk = nk or string.sub(id, 6)
 		local n = math.max(1, tonumber(amt) or 1)
-		ctx:send({ type = "nuke", kind = nk, tile = tile, amount = if n > 1 then n else nil })
+		local pl = ctx.rules:placement(nk, tile)
+		if not pl.ok then
+			ctx:sfx("deny", -4.0)
+			self:_float(tostring(pl.reason), "info", T().RED, pos)
+			return
+		end
+		local target_tile = tonumber(pl.tile) or tile
+		local target_own = s:tile_owner(target_tile)
+		ctx:send({ type = "nuke", kind = nk, tile = target_tile, amount = if n > 1 then n else nil })
 		self:_float(
 			I18n.t(
 				"ui_launched_at_fmt",
 				ctx.rules:title_of(nk) .. (if n > 1 then string.format(" ×%d", n) else ""),
-				I18n.owner_name(s:owner_name(own))
+				I18n.owner_name(s:owner_name(target_own))
 			),
 			nk,
 			T().RED,
@@ -1452,8 +1460,9 @@ function UIInteract._aim_spec(self: any, tile: number): { [string]: any }
 		end
 	elseif nuke then
 		table.insert(rows, { I18n.t("tt_blast"), UIRules.blast_text(k), Th.TEXT })
-		if tile >= 0 and ctx.state:tile_owner(tile) ~= 0 then
-			table.insert(rows, { I18n.t("ui_target_lbl"), ctx:owner_name(ctx.state:tile_owner(tile)), Th.TEXT })
+		local eff_tile = if pl.ok and tonumber(pl.tile) then tonumber(pl.tile) :: number else tile
+		if eff_tile >= 0 and ctx.state:tile_owner(eff_tile) ~= 0 then
+			table.insert(rows, { I18n.t("ui_target_lbl"), ctx:owner_name(ctx.state:tile_owner(eff_tile)), Th.TEXT })
 		end
 		-- Hostile SAM cover of the aimed tile (the view counts it for the current aim).
 		local n_sam = tonumber(ctx:world_call("aim_sams")) or 0

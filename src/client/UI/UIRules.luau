@@ -1067,7 +1067,7 @@ end
 
 function UIRules._placement_exact(self: any, kind: string, tile: number): { [string]: any }
 	local ctx = self.ctx
-	local out = { ok = false, reason = "", warn = "" } :: { [string]: any }
+	local out = { ok = false, tile = tile, reason = "", warn = "" } :: { [string]: any }
 	local s = ctx.state
 	local I = I18n()
 	if s == nil or tile < 0 then
@@ -1090,33 +1090,90 @@ function UIRules._placement_exact(self: any, kind: string, tile: number): { [str
 		return out
 	end
 	if UIRules.is_nuke(kind) then
+		local R = s.rules or Rules()
+		local range_d2 = (map and map.range_d2) or Defs.range_d2
+		-- Zombie Plague: auto-snap nuke/strike aim within HIVE_NUKE_SNAP_FULL tiles onto the
+		-- nearest live Bio-Hive (☣) so clicking an encircled Hive icon hits the Hive core.
+		if s.game_mode == "zombie" and me ~= 0 and not s:is_infected(me) then
+			local klin = (map and map.k_lin) or 1.0
+			local snap_r = (R.HIVE_NUKE_SNAP_FULL or 14.0) / klin
+			local best_d2 = snap_r * snap_r
+			local best_t = -1
+			for _, h in ipairs(s:active_hives()) do
+				local d2 = range_d2(tile, h.tile)
+				if d2 <= best_d2 and (best_t < 0 or d2 < best_d2) then
+					best_d2 = d2
+					best_t = h.tile
+				end
+			end
+			if best_t >= 0 then
+				tile = best_t
+				out.tile = tile
+				own = s:tile_owner(tile)
+			end
+		end
 		if own == me and own ~= 0 then
 			out.reason = I.t("aim_own_land")
 			return out
 		end
-		if not map:is_land(tile) and kind ~= "mirv" then
-			out.warn = I.t("aim_water_warn")
-		end
 		if own ~= 0 and s:are_allies(me, own) then
-			out.warn = I.t("aim_break_warn", ctx:owner_name(own))
+			out.reason = I.t(if s:same_team(me, own) then "aim_teammate_land" else "aim_ally_land")
+			return out
 		end
 		if kind == "mirv" and own == 0 then
 			out.reason = I.t("aim_target_nation")
 			return out
 		end
 		if UIRules.is_strike(kind) then
-			-- a strike never hits an ally, and an air strike needs a ready airfield within reach
-			out.warn = ""
-			if own ~= 0 and s:are_allies(me, own) then
-				out.reason = I.t("aim_ally_land")
-				return out
-			end
 			if kind == "airstrike" and not self:in_reach(Defs.S_AIRFIELD, Defs.N_AIRSTRIKE, tile) then
 				out.reason = I.t("aim_out_airfield")
 				return out
 			end
 			if own == 0 then
 				out.warn = I.t("aim_no_land_warn")
+			end
+		elseif not map:is_land(tile) and kind ~= "mirv" then
+			out.warn = I.t("aim_water_warn")
+		end
+		local hits_hive = s.game_mode == "zombie"
+			and me ~= 0
+			and not s:is_infected(me)
+			and own > 0
+			and s:is_infected(own)
+			and s.hives ~= nil
+			and s.hives[own] == tile
+		local nk = Defs.nuke_kind_from_name(kind)
+		local _, outer = R.nuke_radii(nk)
+		local o2 = outer * outer
+		local team_blast_check = s:is_team_game()
+			and (
+				kind == "atom"
+				or kind == "hydrogen"
+				or (s.game_mode == "zombie" and (kind == "mega" or kind == "scatter"))
+			)
+		if team_blast_check and outer > 0 then
+			for _, st in s.structures do
+				if st.owner ~= me and s:same_team(me, st.owner) and range_d2(tile, st.tile) <= o2 then
+					if not hits_hive then
+						out.reason = I.t(if s.game_mode == "zombie" then "aim_team_struct_hive" else "aim_team_struct")
+						return out
+					end
+					out.warn = I.t("aim_hive_collateral_warn")
+					break
+				end
+			end
+		end
+		if out.warn == "" and not UIRules.is_strike(kind) and kind ~= "mirv" and outer > 0 then
+			for _, st in s.structures do
+				if st.owner ~= me and range_d2(tile, st.tile) <= o2 then
+					if hits_hive and s:are_allies(me, st.owner) then
+						out.warn = I.t("aim_hive_collateral_warn")
+						break
+					elseif not hits_hive and s:has_alliance(me, st.owner) then
+						out.warn = I.t("aim_break_warn", ctx:owner_name(st.owner))
+						break
+					end
+				end
 			end
 		end
 		out.ok = true

@@ -54,6 +54,7 @@ export type Nuke = {
 	--- Rules.nuke_arc: its flight path (the arc the renderer draws; traj samples it)
 	arc: any,
 	target_owner: number,
+	hive_strike: boolean,
 	dead: boolean,
 	traj: { number },
 	cands: { number },
@@ -80,6 +81,7 @@ function Nuke.new(): Nuke
 		flight = 1,
 		arc = nil,
 		target_owner = 0,
+		hive_strike = false,
 		dead = false,
 		-- Ground tile under the missile at each tick of its flight (traj[k + 1] = tick k since
 		-- launch), computed when a SAM might reach it.
@@ -114,6 +116,33 @@ function SimNukes.install(C)
 	-- Launch
 	-- =========================================================================================
 
+	-- Zombie Plague: auto-snap nuke/strike aim within HIVE_NUKE_SNAP_FULL tiles onto the nearest
+	-- live Bio-Hive so clicking an encircled ☣ icon inside an ally's borders targets the Hive core.
+	function C:_snap_hive_nuke_tile(id: number, t: number): number
+		if self.game_mode ~= "zombie" or self:is_infected(id) or self.o_hive_tile == nil then
+			return t
+		end
+		local snap_r = (Rules.HIVE_NUKE_SNAP_FULL or 14.0) / self.R.K_LIN
+		local best_d2 = snap_r * snap_r
+		local best_t = -1
+		local o_alive = self.o_alive
+		local o_hive_tile = self.o_hive_tile
+		local range_d2 = self.range_d2
+		for z = 1, self.owner_total do
+			if o_alive[z] == 1 and self:is_infected(z) then
+				local ht = o_hive_tile[z]
+				if ht >= 0 then
+					local d2 = range_d2(t, ht)
+					if d2 <= best_d2 and (best_t < 0 or d2 < best_d2) then
+						best_d2 = d2
+						best_t = ht
+					end
+				end
+			end
+		end
+		return if best_t >= 0 then best_t else t
+	end
+
 	-- Nuke intent. Returns true when a missile left a silo.
 	function C:launch_nuke(id: number, kind_name: string, t: number): boolean
 		local kind = Defs.nuke_kind_from_name(kind_name)
@@ -133,7 +162,17 @@ function SimNukes.install(C)
 		end
 		-- a strike (air strike, slug, antidote drop) leaves its own structure and leaves no fallout
 		local strike = Rules.NUKE_FLAT[kind] == true
+		if not is_antidote then
+			t = self:_snap_hive_nuke_tile(id, t)
+		end
 		local tg = readi32(self.owner, t * 4)
+		local hits_hive = not is_antidote
+			and self.game_mode == "zombie"
+			and not self:is_infected(id)
+			and tg > 0
+			and self:is_infected(tg)
+			and self.o_hive_tile ~= nil
+			and self.o_hive_tile[tg] == t
 		if not is_antidote then
 			if tg == id then
 				self:msg(
@@ -154,15 +193,29 @@ function SimNukes.install(C)
 				return false
 			end
 		end
-		-- Team games: no atom or hydrogen bomb with a teammate's
-		-- structure inside its outer radius
-		if self.team_mode and (kind == N_ATOM or kind == N_HYDROGEN) then
+		-- Team games: no blast with a teammate's structure inside its outer radius, EXCEPT in
+		-- Zombie Plague when firing directly at a live Bio-Hive (Variant C: full collateral blast
+		-- allowed strictly against live Hives).
+		local check_team_structs = self.team_mode
+			and not hits_hive
+			and (
+				kind == N_ATOM
+				or kind == N_HYDROGEN
+				or (self.game_mode == "zombie" and (kind == Defs.N_MEGA or kind == Defs.N_SCATTER))
+			)
+		if check_team_structs then
 			local _, outer = self.R.nuke_radii(kind)
 			local r = math.ceil(outer)
 			local o2 = outer * outer
-			for _, s in self:structs_in_box(t, r, r) do
+			for _, s in self:structs_in_box(t, self.geo_span(t, outer), r) do
 				if s.owner ~= id and self:same_team(id, s.owner) and self.range_d2(t, s.tile) <= o2 then
-					self:msg(id, Defs.MSG_INFO, "A teammate's building is too close")
+					self:msg(
+						id,
+						Defs.MSG_INFO,
+						if self.game_mode == "zombie"
+							then "A teammate's building is too close — aim directly at a Bio-Hive"
+							else "A teammate's building is too close"
+					)
 					return false
 				end
 			end
@@ -215,6 +268,7 @@ function SimNukes.install(C)
 		local arc = self.R.munition_arc(self.W, self.H, silo.tile, t, kind)
 		local n = self:_spawn_nuke(kind, id, silo.tile, t, self.R.nuke_arc_ticks(arc, kind), arc)
 		n.target_owner = tg
+		n.hive_strike = hits_hive
 		if strike then
 			self:msg(id, Defs.MSG_INFO, string.format("%s on its way to %s", nuke_title(kind), self:name_of(tg)))
 			return true
@@ -243,7 +297,7 @@ function SimNukes.install(C)
 				end
 			end
 		end
-		if kind ~= N_MIRV then
+		if kind ~= N_MIRV and not hits_hive then
 			self:_break_nuked_alliances(id, t, kind)
 		end
 		self:_on_nuke_launched(id, tg, kind)
@@ -707,7 +761,7 @@ function SimNukes.install(C)
 			if o_tiles[o] <= 0 then
 				o_killer[o] = n.owner
 			end
-			if o ~= n.owner then
+			if o ~= n.owner and not self:same_team(o, n.owner) and not (n.hive_strike and self:allied(n.owner, o)) then
 				self:add_grudge(o, n.owner, Rules.NUKE_GRUDGE_TICKS)
 			end
 		end
