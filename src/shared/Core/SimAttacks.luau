@@ -866,10 +866,6 @@ function SimAttacks.install(C: any)
 		local budget = 1.0
 		local taken = 0
 		while budget > 0.0 do
-			if tg_inf and o_tiles[tg] * K_AREA <= (Rules.ZOMBIE_MIN_STRAIN_FULL_TILES or 120) then
-				self:end_attack(a, true)
-				return
-			end
 			if a.troops < 1.0 then
 				-- An attack that runs out of troops simply ends.
 				a.troops = 0.0

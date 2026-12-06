@@ -1477,20 +1477,23 @@ function Sim._median_nation_troops(self: any): number
 	return vals[#vals // 2 + 1]
 end
 
---- Variant 2: Bio-Hive Spore Core & final strain tiles cannot be conquered by conventional troops or boats.
+--- Radius (in our map tiles) of a live Bio-Hive's infantry-immune core right beneath the ☣ icon.
+function Sim.hive_core_radius(self: any): number
+	return math.max(4, math.ceil((Rules.ZOMBIE_HIVE_CORE_FULL or 6.0) / self.R.K_LIN))
+end
+
+--- Bio-Hive Spore Core directly underneath a live ☣ icon cannot be conquered by conventional troops or boats.
+--- All tiles outside that core (and all tiles once the Hive is destroyed) are conquerable so the core never drifts from ☣.
 function Sim.zombie_tile_immune_to_troops(self: any, tg: number, t: number): boolean
 	if self.game_mode ~= "zombie" or tg <= 0 or not self:is_infected(tg) then
 		return false
 	end
 	local ht = self.o_hive_tile[tg]
 	if ht >= 0 then
-		local core_r = math.max(4, math.ceil((Rules.ZOMBIE_HIVE_CORE_FULL or 6.0) / self.R.K_LIN))
+		local core_r = self:hive_core_radius()
 		if self.range_d2(t, ht) <= core_r * core_r then
 			return true
 		end
-	end
-	if self.o_tiles[tg] * self.R.K_AREA <= (Rules.ZOMBIE_MIN_STRAIN_FULL_TILES or 120) then
-		return true
 	end
 	return false
 end

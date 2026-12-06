@@ -691,12 +691,17 @@ function SimNukes.install(C)
 		local rng = self.rng
 		local hive_damaged: { [number]: boolean } = {}
 		local instant_hive_kill = n.kind == N_HYDROGEN or n.kind == Defs.N_MEGA
+		local hit_tiles = {}
 		for _, t in tiles do
 			if range_d2(to, t) > inner2 and rng:randi() % 2 == 0 then
 				continue
 			end
+			table.insert(hit_tiles, t)
+		end
+		-- Pass 1: record pre-blast tile counts and resolve Bio-Hive HP damage before wiping tiles,
+		-- so any surviving Hive (e.g. 5->2 HP Boss Hive) keeps its 6-tile green Bio-Core intact under ☣/👑.
+		for _, t in hit_tiles do
 			local o = readi32(owner, t * 4)
-			local keep_hive_tile = false
 			if o ~= 0 then
 				if before[o] == nil then
 					before[o] = o_tiles[o]
@@ -722,17 +727,24 @@ function SimNukes.install(C)
 							self:_on_hive_destroyed(o, n.owner, t)
 						else
 							self._d_hives_dirty = true
-							keep_hive_tile = true
 							if self._d_bio_fx ~= nil then
 								table.insert(self._d_bio_fx, { "antidote_hit", t, o, next_hp })
 							end
 						end
 					end
 				end
-				if not keep_hive_tile then
-					lost[o] += 1
-					self:set_owner(t, 0)
-				end
+			end
+		end
+		-- Pass 2: clear blasted tiles & apply fallout, preserving the 6-tile Bio-Core of any Hive that survived.
+		local core_r = self:hive_core_radius()
+		local core_r2 = core_r * core_r
+		for _, t in hit_tiles do
+			local o = readi32(owner, t * 4)
+			local ht = if o ~= 0 and self.o_hive_tile ~= nil then self.o_hive_tile[o] else -1
+			local keep_hive_tile = ht >= 0 and (ht == t or range_d2(t, ht) <= core_r2)
+			if o ~= 0 and not keep_hive_tile then
+				lost[o] += 1
+				self:set_owner(t, 0)
 			end
 			if not keep_hive_tile then
 				local f = readu8(flags, t)

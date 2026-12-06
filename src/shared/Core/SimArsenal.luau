@@ -523,7 +523,39 @@ function SimArsenal.install(C)
 		local ri = math.ceil(r)
 		local hit_inf: { [number]: boolean } = {}
 		local hive_hit: { [number]: boolean } = {}
+		local hive_killed: { [number]: boolean } = {}
 		local shielded_allies: { [number]: boolean } = {}
+		local max_hp = Rules.HIVE_MAX_HP or 3
+		local core_r = self:hive_core_radius()
+		local core_r2 = core_r * core_r
+		local range_d2 = self.range_d2
+		-- Pre-check which Bio-Hives are in hit radius and whether this drop reduces them to 0 HP,
+		-- so surviving/frozen Hives keep their 6-tile green Bio-Core intact directly under ☣/❄.
+		for zid = 1, self.owner_total do
+			if self.o_alive[zid] == 1 and self:is_infected(zid) then
+				local ht = self.o_hive_tile[zid]
+				if ht >= 0 then
+					local hx = ht % W
+					local hy = (ht - hx) // W
+					local dx = hx - cx
+					local dy = hy - cy
+					if dx * dx + dy * dy <= hr2 then
+						hit_inf[zid] = true
+						hive_hit[zid] = true
+						local z_max = if self.o_hive_max_hp ~= nil and (self.o_hive_max_hp[zid] or 0) > 0
+							then self.o_hive_max_hp[zid]
+							else max_hp
+						local cur_hp = self.o_hive_hp[zid]
+						if cur_hp == nil or cur_hp <= 0 then
+							cur_hp = z_max
+						end
+						if cur_hp - 1 <= 0 then
+							hive_killed[zid] = true
+						end
+					end
+				end
+			end
+		end
 		local purged = 0
 		for dy = -ri, ri do
 			local y = cy + dy
@@ -541,8 +573,12 @@ function SimArsenal.install(C)
 						local o = readi32(owner, t * 4)
 						if o > 0 and self:is_infected(o) then
 							hit_inf[o] = true
-							if self.o_hive_tile[o] == t then
+							local ht = self.o_hive_tile[o]
+							if ht == t then
 								hive_hit[o] = true
+							elseif ht >= 0 and not hive_killed[o] and range_d2(t, ht) <= core_r2 then
+								-- Surviving/frozen Bio-Hive keeps its green core anchored directly beneath ☣/❄.
+								continue
 							else
 								local nw = 0
 								if id > 0 and self.o_alive[id] == 1 and SimState.touches(self, t, id) then
@@ -564,21 +600,6 @@ function SimArsenal.install(C)
 				self:ev({ Ev.REINFORCE, ally_id, 0, self.o_reinforce_tick[ally_id] or 0, self.o_immune_until[ally_id] })
 			end
 		end
-		for zid = 1, self.owner_total do
-			if self.o_alive[zid] == 1 and self:is_infected(zid) then
-				local ht = self.o_hive_tile[zid]
-				if ht >= 0 then
-					local hx = ht % W
-					local hy = (ht - hx) // W
-					local dx = hx - cx
-					local dy = hy - cy
-					if dx * dx + dy * dy <= hr2 then
-						hit_inf[zid] = true
-						hive_hit[zid] = true
-					end
-				end
-			end
-		end
 		local hit_order = {}
 		for zid in hit_inf do
 			table.insert(hit_order, zid)
@@ -588,7 +609,6 @@ function SimArsenal.install(C)
 		local boss_dmg_keep = 1.0 - (Rules.BOSS_ANTIDOTE_TROOP_DAMAGE_SHARE or 0.22)
 		local freeze_ticks = Rules.ANTIDOTE_FREEZE_TICKS or 250
 		local boss_freeze_ticks = Rules.BOSS_ANTIDOTE_FREEZE_TICKS or 120
-		local max_hp = Rules.HIVE_MAX_HP or 3
 		local boss_hp = Rules.BOSS_HIVE_MAX_HP or 5
 		for _, zid in hit_order do
 			if self.phase ~= Defs.PHASE_PLAYING then
