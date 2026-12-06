@@ -2012,6 +2012,10 @@ function Label._init_label(self, text: string?)
 	self._glyphs = {}
 	self._shadows = {}
 	self._tl = nil
+	self._measured_h = 0
+	self._measured_w = -1
+	self._measured_txt = ""
+	self._last_y0 = 0
 	self:set_mouse_filter(W.MOUSE_IGNORE)
 	-- Godot's Label constructor: set_v_size_flags(SIZE_SHRINK_CENTER)
 	self.size_flags_vertical = W.SHRINK_CENTER
@@ -2088,7 +2092,11 @@ function Label._get_minimum_size(self): Vector2
 	local lh = UITheme.line_height(self.font_size)
 	if self.autowrap then
 		local w = if self.size.X > 0 then self.size.X else self.custom_minimum_size.X
-		return Vector2.new(0, UITheme.wrapped_height(self.text, self.font_size, self.weight, math.max(w, 1)))
+		local h = UITheme.wrapped_height(self.text, self.font_size, self.weight, math.max(w, 1))
+		if self._measured_txt == self.text and math.abs(self._measured_w - w) <= 2 and self._measured_h > h then
+			h = self._measured_h
+		end
+		return Vector2.new(0, h)
 	end
 	local lines = string.split(self.text, "\n")
 	local h = lh * math.max(1, #lines)
@@ -2268,10 +2276,35 @@ function Label._redraw(self)
 	if tl == nil then
 		tl = make_text(self.gui, self.weight, 2)
 		self._tl = tl
+		self:_connect(tl:GetPropertyChangedSignal("TextBounds"):Connect(function()
+			if self._redrawing or not self.autowrap or self._freed or self.size.X <= 0 then
+				return
+			end
+			local expect_w = math.floor(self.size.X * UITheme.scale)
+			if expect_w <= 0 or math.abs(tl.AbsoluteSize.X - expect_w) > 4 then
+				return
+			end
+			local tbY = tl.TextBounds.Y
+			if tbY > 0 then
+				local need_h = math.ceil((tbY + math.max(0, self._last_y0 or 0)) / UITheme.scale) + 2
+				if need_h > self._min_cache.Y + 1 then
+					self._measured_h = need_h
+					self._measured_w = self.size.X
+					self._measured_txt = self.text
+					self:update_minimum_size()
+					self:queue_layout()
+				end
+			end
+		end))
 	end
+	self._redrawing = true
+	self._last_y0 = y0
+	-- Wrapped text: set Size & Position BEFORE Text/TextWrapped so TextBounds never fires at 0-width,
+	-- and give enough vertical slack so Roblox always reports the full wrapped height.
+	tl.Size = UDim2.fromOffset(w, math.max(h - y0, lhp) + (if self.autowrap then ts * 4 else 0))
+	tl.Position = UDim2.fromOffset(0, y0)
 	tl.FontFace = font
 	tl.TextSize = ts
-	tl.Text = self.text
 	tl.TextWrapped = self.autowrap
 	tl.LineHeight = if self.autowrap then lh * s / ts else 1
 	tl.TextXAlignment = if self.horizontal_alignment == W.ALIGN_CENTER
@@ -2281,14 +2314,10 @@ function Label._redraw(self)
 	tl.TextTruncate = if self.text_overrun_behavior == W.OVERRUN_ELLIPSIS
 		then Enum.TextTruncate.AtEnd
 		else Enum.TextTruncate.None
-	-- Wrapped text: Roblox only draws lines whose whole line box fits, and at fractional UI scales
-	-- (0.75: 2 lines = 12 * 1.125 * 2 = 27 px in a 25 px box after the baseline offset) the last
-	-- line vanished (review_gameplay P1-4). The label's own rect is unchanged; the TextLabel just
-	-- gets one line of slack below (top-aligned, so nothing moves).
-	tl.Size = UDim2.fromOffset(w, math.max(h - y0, lhp) + (if self.autowrap then ts else 0))
-	tl.Position = UDim2.fromOffset(0, y0)
+	tl.Text = self.text
 	tl.TextColor3 = c3
 	self:_part(tl, "TextTransparency", a)
+	self._redrawing = false
 	self:_render_shadows(sh, ts, font)
 end
 

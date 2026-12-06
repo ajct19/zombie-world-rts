@@ -292,6 +292,12 @@ local function approx_width(text: string, px_em: number, weight: number): number
 			k = t.u
 		elseif cp >= 97 and cp <= 122 then
 			k = t.l
+		elseif (cp >= 0x0410 and cp <= 0x042F) or cp == 0x0401 then
+			k = t.u * 1.06
+		elseif (cp >= 0x0430 and cp <= 0x044F) or cp == 0x0451 then
+			k = t.l * 1.08
+		elseif cp >= 0x2000 then
+			k = t.u
 		else
 			k = t.o
 		end
@@ -1025,6 +1031,9 @@ local function table_width(text: string, weight: number, tabular: boolean?): num
 end
 
 local _measure_label: any = nil
+local _measure_holder: any = nil
+local _wrap_pool: { [number]: any } = {}
+local _wrap_order: { number } = {}
 local _fonts_ready = false
 local _cache: { [string]: number } = {}
 local _cache_n = 0
@@ -1035,11 +1044,16 @@ local function measure_label(): any
 	end
 	local holder = Instance.new("ScreenGui")
 	holder.Name = "AirfrontTextMeasure"
-	holder.Enabled = false
+	holder.Enabled = true
+	holder.IgnoreGuiInset = true
+	holder.DisplayOrder = -1000
 	holder.ResetOnSpawn = false
 	local l = Instance.new("TextLabel")
 	l.Name = "Measure"
-	l.Visible = false
+	l.BackgroundTransparency = 1
+	l.TextTransparency = 1
+	l.Position = UDim2.fromOffset(-50000, -50000)
+	l.Visible = true
 	l.TextWrapped = false
 	l.RichText = false
 	l.Size = UDim2.fromOffset(100000, 100000)
@@ -1049,8 +1063,57 @@ local function measure_label(): any
 		return if lp ~= nil then lp:FindFirstChildOfClass("PlayerGui") else nil
 	end)
 	holder.Parent = if ok and pg ~= nil then pg else game:GetService("StarterGui")
+	_measure_holder = holder
 	_measure_label = l
 	return l
+end
+
+-- Roblox GuiBase2d caps same-frame Size re-layouts on a single GuiObject (~32/frame), after which
+-- AbsoluteSize freezes at an old narrow width. Use one fixed-size TextLabel per distinct w_px
+-- (Size set once before parenting, never mutated) so wrapped TextBounds are always exact.
+local function wrap_label_for(w_px: number): any
+	if _measure_holder == nil then
+		measure_label()
+	end
+	if _measure_holder == nil then
+		return nil
+	end
+	local existing = _wrap_pool[w_px]
+	if existing ~= nil and existing.Parent ~= nil and math.abs(existing.AbsoluteSize.X - w_px) <= 2 then
+		return existing
+	end
+	if existing ~= nil then
+		pcall(function()
+			existing:Destroy()
+		end)
+		_wrap_pool[w_px] = nil
+	end
+	while #_wrap_order >= 48 do
+		local old_w = table.remove(_wrap_order, 1)
+		if old_w ~= nil then
+			local old_l = _wrap_pool[old_w]
+			_wrap_pool[old_w] = nil
+			if old_l ~= nil then
+				pcall(function()
+					old_l:Destroy()
+				end)
+			end
+		end
+	end
+	local wl = Instance.new("TextLabel")
+	wl.Name = "Wrap_" .. w_px
+	wl.BackgroundTransparency = 1
+	wl.TextTransparency = 1
+	wl.Position = UDim2.fromOffset(-50000, -50000)
+	wl.Visible = true
+	wl.TextWrapped = true
+	wl.RichText = false
+	wl.LineHeight = 1
+	wl.Size = UDim2.fromOffset(w_px, 100000)
+	wl.Parent = _measure_holder
+	_wrap_pool[w_px] = wl
+	table.insert(_wrap_order, w_px)
+	return wl
 end
 
 --- Load the Rubik weights (yields). Call once at startup before building UI; afterwards all text
@@ -1080,6 +1143,10 @@ local function probe_ok(): boolean
 		if math.abs(l.TextBounds.X - want) > 2 then
 			return false
 		end
+		l.Text = "Я"
+		if l.TextBounds.X < 40 then
+			return false
+		end
 	end
 	return true
 end
@@ -1100,7 +1167,7 @@ function UITheme.init()
 	for attempt = 1, 20 do
 		for _, w in ipairs({ 400, 500, 600, 700, 800, 900 }) do
 			local p = Instance.new("GetTextBoundsParams")
-			p.Text = "0"
+			p.Text = "0AaАяШщ☣★✓—«»"
 			p.Font = UITheme.font(w)
 			p.Size = 20
 			pcall(function()
@@ -1190,22 +1257,31 @@ function UITheme.wrapped_lines(text: string, size: number, weight: number, width
 	if text == "" then
 		return 1
 	end
-	local l = if _fonts_ready then measure_label() else nil
-	if l == nil then
+	local w_px = math.max(1, math.floor(width * s) - 2)
+	local wl = if _fonts_ready then wrap_label_for(w_px) else nil
+	if wl == nil then
 		local w = approx_width(text, ts / UITheme.LINE_EM, snap_weight(weight)) / s
-		return math.max(1, math.ceil(w / math.max(width, 1)))
+		return math.max(1, math.ceil(w / math.max(width - 4, 1)))
 	end
-	local key = "wrap|" .. snap_weight(weight) .. "|" .. ts .. "|" .. math.floor(width * s) .. "|" .. text
+	local key = "wrap|" .. snap_weight(weight) .. "|" .. ts .. "|" .. w_px .. "|" .. text
 	local v = _cache[key]
 	if v == nil then
-		l.FontFace = UITheme.font(weight)
-		l.TextSize = ts
-		l.TextWrapped = true
-		l.Size = UDim2.fromOffset(math.max(1, math.floor(width * s)), 100000)
-		l.Text = ""
-		l.Text = text
-		v = math.max(1, math.floor(l.TextBounds.Y / ts + 0.5))
-		l.TextWrapped = false
+		wl.FontFace = UITheme.font(weight)
+		wl.TextSize = ts
+		wl.LineHeight = 1
+		wl.Text = ""
+		wl.Text = text
+		local tbY = wl.TextBounds.Y
+		if tbY <= 0 or math.abs(wl.AbsoluteSize.X - w_px) > 2 or (#text > 20 and wl.TextBounds.X <= 0) then
+			-- Glyphs or width not settled yet: return conservative approximation without poisoning _cache.
+			local aw = approx_width(text, ts / UITheme.LINE_EM, snap_weight(weight)) / s
+			return math.max(1, math.ceil(aw / math.max(width - 4, 1)))
+		end
+		v = math.max(1, math.ceil((tbY - 1) / ts))
+		if _cache_n > 4000 then
+			table.clear(_cache)
+			_cache_n = 0
+		end
 		_cache[key] = v
 		_cache_n += 1
 	end
@@ -1243,6 +1319,38 @@ function UITheme.measure_text(text: string, size: number, weight: number?, spaci
 		px *= k
 	else
 		px = UITheme.measure_ref(text, w) * k
+		if _fonts_ready and text ~= "" then
+			local l = measure_label()
+			if l ~= nil then
+				local ts = UITheme.text_size(size)
+				local pkey = "wpx|" .. snap_weight(w) .. "|" .. ts .. "|" .. text
+				local tbX = _cache[pkey]
+				if tbX == nil then
+					l.FontFace = UITheme.font(w)
+					l.TextSize = ts
+					l.TextWrapped = false
+					l.Size = UDim2.fromOffset(1000000, 100000)
+					l.Text = ""
+					l.Text = text
+					local m = l.TextBounds.X
+					if m > 0 then
+						tbX = m
+						if _cache_n > 4000 then
+							table.clear(_cache)
+							_cache_n = 0
+						end
+						_cache[pkey] = tbX
+						_cache_n += 1
+					end
+				end
+				if tbX ~= nil then
+					local pv = math.ceil((tbX :: number) / UITheme.scale) + 2
+					if pv > px then
+						px = pv
+					end
+				end
+			end
+		end
 	end
 	local sp = spacing or 0
 	if sp ~= 0 then

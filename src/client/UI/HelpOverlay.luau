@@ -76,13 +76,17 @@ function Grid._get_minimum_size(self): Vector2
 		h += v
 		nr += 1
 	end
-	return Vector2.new(w + math.max(0, nc - 1) * self.hsep, h + math.max(0, nr - 1) * self.vsep)
+	local total_h = h + math.max(0, nr - 1) * self.vsep
+	if self.size.X > 0 and self._actual_w == math.floor(self.size.X) and self._actual_h ~= nil then
+		total_h = self._actual_h
+	end
+	return Vector2.new(w + math.max(0, nc - 1) * self.hsep, total_h)
 end
 
 function Grid._sort_children(self)
 	local cells = self:_cells()
 	local cols = math.max(1, self.columns)
-	local cw, rh, cexp = self:_metrics()
+	local cw, _, cexp = self:_metrics()
 	-- Expanding columns share the spare width (Godot: remaining space split between them).
 	local total = 0
 	local nexp = 0
@@ -100,17 +104,42 @@ function Grid._sort_children(self)
 			end
 		end
 	end
+	-- Pass 1: apply exact column width to every cell and sort its subtree so nested autowrap
+	-- labels recompute their height for the true column width before rows are measured.
+	local nrows = math.ceil(#cells / cols)
+	local rh = table.create(nrows, 0)
+	for row = 1, nrows do
+		for col = 1, cols do
+			local c = cells[(row - 1) * cols + col]
+			if c then
+				local w = math.max(1, math.floor(cw[col]))
+				c:_apply_rect(Vector2.zero, Vector2.new(w, math.max(c.size.Y, 1)))
+				c:_sort_tree()
+				local m = c:get_combined_minimum_size()
+				rh[row] = math.max(rh[row], math.ceil(m.Y - 1e-6))
+			end
+		end
+	end
+	-- Pass 2: place every cell at its final (x, y, cw[col], rh[row]) and sort its subtree.
 	local y = 0
-	for row = 1, #rh do
+	for row = 1, nrows do
 		local x = 0
 		for col = 1, cols do
 			local c = cells[(row - 1) * cols + col]
 			if c then
 				self:fit_child_in_rect(c, Vector2.new(x, y), Vector2.new(cw[col], rh[row]))
+				c:_sort_tree()
 			end
 			x += cw[col] + self.hsep
 		end
 		y += rh[row] + self.vsep
+	end
+	local total_h = if nrows > 0 then (y - self.vsep) else 0
+	local cur_w = math.floor(self.size.X)
+	if self._actual_w ~= cur_w or self._actual_h ~= total_h then
+		self._actual_w = cur_w
+		self._actual_h = total_h
+		self:update_minimum_size()
 	end
 end
 
@@ -153,17 +182,27 @@ end
 
 function Scroll._sort_children(self)
 	local h = 0
+	local avail_w = math.max(1, self.size.X - 8)
 	for _, c in ipairs(self.children) do
 		if c.visible then
-			-- Width first (autowrapped labels compute their height from it), then the height.
-			c:_apply_rect(Vector2.zero, Vector2.new(self.size.X, c:get_combined_minimum_size().Y))
+			-- Pass 1: propagate width into all nested cards/grids/autowrap labels synchronously.
+			c:_apply_rect(Vector2.zero, Vector2.new(avail_w, math.max(c.size.Y, 1)))
+			c:_sort_tree()
+			-- Pass 2: measure converged height and lay out every child at final positions.
 			local m = c:get_combined_minimum_size()
-			c:_apply_rect(Vector2.zero, Vector2.new(self.size.X, math.max(m.Y, 0)))
+			c:_apply_rect(Vector2.zero, Vector2.new(avail_w, math.max(m.Y, 0)))
+			c:_sort_tree()
+			local m2 = c:get_combined_minimum_size()
+			if math.abs(m2.Y - m.Y) > 1 then
+				c:_apply_rect(Vector2.zero, Vector2.new(avail_w, math.max(m2.Y, 0)))
+				c:_sort_tree()
+				m = m2
+			end
 			h = math.max(h, m.Y)
 		end
 	end
-	self._content_h = h;
-	(self.gui :: ScrollingFrame).CanvasSize = UDim2.fromOffset(0, math.floor(h * UITheme.scale + 0.5))
+	self._content_h = h + 16;
+	(self.gui :: ScrollingFrame).CanvasSize = UDim2.fromOffset(0, math.floor((h + 16) * UITheme.scale + 0.5))
 end
 
 --- How far the content is scrolled, in logical px (Control.get_global_position subtracts it).
@@ -440,37 +479,53 @@ local function card_panel(mh: number, mv: number)
 	return card
 end
 
+function HelpOverlay._panel_width(self): number
+	local ctx = self.ctx
+	local area = ctx:clear_rect()
+	local margin_x = if not ctx.compact then 24.0 else 8.0
+	return math.max(320.0, math.min(1080.0, area.Width - margin_x * 2.0))
+end
+
 function HelpOverlay._item_grid(self, entries: { { icon: string, color: Color3, title: string, blurb: string } })
-	local g = Grid.new(if self.ctx.compact then 1 else 2, 18, 10)
+	local cols = if self.ctx.compact or self:_panel_width() < 740 then 1 else 2
+	local g = Grid.new(cols, 12, 10)
 	g.size_flags_horizontal = W.EXPAND_FILL
 	for _, e in ipairs(entries) do
+		local sub = W.Panel.new()
+		sub:set_mouse_filter(W.MOUSE_IGNORE)
+		sub.size_flags_horizontal = W.EXPAND_FILL
+		sub:add_theme_stylebox_override(
+			"panel",
+			UITheme.flat(UITheme.rgba(1, 1, 1, 0.042), 10, UITheme.rgba(1, 1, 1, 0.085), 1, 12.0, 10.0)
+		)
 		local item = UITheme.hbox(10)
 		item.size_flags_horizontal = W.EXPAND_FILL
 		local chip = W.Panel.new()
 		chip:set_mouse_filter(W.MOUSE_IGNORE)
-		chip:set_min_size(Vector2.new(30, 30))
+		chip:set_min_size(Vector2.new(32, 32))
 		chip.size_flags_vertical = W.SHRINK_BEGIN
 		chip:add_theme_stylebox_override(
 			"panel",
-			UITheme.flat(UITheme.c(e.color, 0.12), 8, UITheme.c(e.color, 0.35), 1)
+			UITheme.flat(UITheme.c(e.color, 0.14), 8, UITheme.c(e.color, 0.38), 1)
 		)
 		local ic = UITheme.icon_rect(e.icon, 16.0, e.color)
 		ic.size_flags_horizontal = W.SHRINK_CENTER
 		ic.size_flags_vertical = W.SHRINK_CENTER
 		chip:add_child(ic)
 		item:add_child(chip)
-		local tv = UITheme.vbox(2)
+		local tv = UITheme.vbox(3)
 		tv.size_flags_horizontal = W.EXPAND_FILL
-		local tl = UITheme.label(e.title, 13, 700)
+		local tl = UITheme.label(e.title, 13, 700, UITheme.TEXT)
 		tl:set_autowrap(true)
-		tl:set_min_size(Vector2.new(180, 0))
+		tl:set_min_size(Vector2.new(120, 0))
 		tv:add_child(tl)
-		local bl = UITheme.label(e.blurb, 12, 500, UITheme.TEXT_3)
+		local bl = UITheme.label(e.blurb, 12, 500, UITheme.TEXT_2)
 		bl:set_autowrap(true)
-		bl:set_min_size(Vector2.new(180, 0))
+		bl:set_min_size(Vector2.new(120, 0))
 		tv:add_child(bl)
 		item:add_child(tv)
-		g:add_child(item)
+		sub:add_child(item)
+		g:add_child(sub)
 	end
 	return g
 end
@@ -478,27 +533,33 @@ end
 function HelpOverlay._section(self, n: number, d: any)
 	local ctx = self.ctx
 	local c = col(d.color)
-	local card = card_panel(16.0, 14.0)
+	local card = card_panel(18.0, 16.0)
 	card.size_flags_horizontal = W.EXPAND_FILL
-	local h = UITheme.hbox(14)
-	card:add_child(h)
-	h:add_child(self:_medallion(d.icon, c))
-	local v = UITheme.vbox(8)
+	local v = UITheme.vbox(10)
 	v.size_flags_horizontal = W.EXPAND_FILL
+	-- Clean top header bar: compact tinted badge + section index + bold title (leaves full card width below)
+	local head = UITheme.hbox(10)
+	head.size_flags_horizontal = W.EXPAND_FILL
+	head:add_child(self:_medallion(d.icon, c))
 	local tr = UITheme.hbox(8)
+	tr.size_flags_horizontal = W.EXPAND_FILL
+	tr.size_flags_vertical = W.SHRINK_CENTER
 	local num = UITheme.label(string.format("%02d", n), 12, 800, c, 1)
 	num.size_flags_vertical = W.SHRINK_CENTER
 	tr:add_child(num)
 	local title = UICtx.t(d.title_key)
-	local tlbl = UITheme.label(title, 16, 700)
+	local tlbl = UITheme.label(title, 16, 700, UITheme.TEXT)
 	tlbl:set_autowrap(true)
+	tlbl:set_min_size(Vector2.new(140, 0))
 	tlbl.size_flags_horizontal = W.EXPAND_FILL
+	tlbl.size_flags_vertical = W.SHRINK_CENTER
 	tr:add_child(tlbl)
-	v:add_child(tr)
+	head:add_child(tr)
+	v:add_child(head)
 	local body = HelpOverlay._fill_rules(UICtx.t(d.body_key), ctx.touch)
 	local t = UITheme.label(body, 13, 500, UITheme.TEXT_2)
 	t:set_autowrap(true)
-	t:set_min_size(Vector2.new(220, 0))
+	t:set_min_size(Vector2.new(160, 0))
 	v:add_child(t)
 	if d.zombie_objects then
 		v:add_child(self:_item_grid({
@@ -562,22 +623,22 @@ function HelpOverlay._section(self, n: number, d: any)
 		end
 		v:add_child(self:_item_grid(items))
 	end
-	h:add_child(v)
+	card:add_child(v)
 	return card
 end
 
---- Round icon medallion with a coloured glow (StyleBoxFlat shadow in the section colour).
+--- Compact round icon badge with a soft coloured glow for section headers.
 function HelpOverlay._medallion(self, icon_name: string, c: Color3)
 	local wrap = W.Control.new()
 	wrap:set_mouse_filter(W.MOUSE_IGNORE)
-	wrap.size_flags_vertical = W.SHRINK_BEGIN
-	wrap:set_min_size(Vector2.new(52, 52))
+	wrap.size_flags_vertical = W.SHRINK_CENTER
+	wrap:set_min_size(Vector2.new(36, 36))
 	local glow = UICtx.make("ImageLabel", {
 		Name = "Glow",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(72 / 52, 72 / 52),
+		Size = UDim2.fromScale(52 / 36, 52 / 36),
 		Image = UICtx.shapes().disc_glow or "",
 		ImageColor3 = c,
 		ZIndex = 1,
@@ -586,8 +647,8 @@ function HelpOverlay._medallion(self, icon_name: string, c: Color3)
 	local p = W.Panel.new()
 	p:set_mouse_filter(W.MOUSE_IGNORE)
 	p:set_anchors_and_offsets_preset(W.PRESET_FULL_RECT)
-	p:add_theme_stylebox_override("panel", UITheme.flat(UITheme.c(c, 0.14), 26, UITheme.c(c, 0.55), 1))
-	local ic = UITheme.icon_rect(icon_name, 26.0, c)
+	p:add_theme_stylebox_override("panel", UITheme.flat(UITheme.c(c, 0.14), 18, UITheme.c(c, 0.55), 1))
+	local ic = UITheme.icon_rect(icon_name, 19.0, c)
 	ic.size_flags_horizontal = W.SHRINK_CENTER
 	ic.size_flags_vertical = W.SHRINK_CENTER
 	p:add_child(ic)
@@ -606,7 +667,9 @@ function HelpOverlay._controls(self)
 	hr:add_child(lic)
 	hr:add_child(UITheme.label(UICtx.t("help_controls_title"), 14, 800, UITheme.TEXT, 2))
 	v:add_child(hr)
-	local cols = if ctx.compact then UITheme.vbox(16) else UITheme.hbox(32)
+	local stack = ctx.compact or self:_panel_width() < 860
+	local cols = if stack then UITheme.vbox(18) else UITheme.hbox(28)
+	cols.size_flags_horizontal = W.EXPAND_FILL
 	v:add_child(cols)
 	local desktop_keys = {}
 	for i = 1, HelpOverlay.KEYS_DESKTOP_COUNT do
@@ -693,14 +756,20 @@ local function keycap(text: string)
 end
 
 function HelpOverlay._key_list(self, title: string, keys: any)
-	local v = UITheme.vbox(7)
+	local v = UITheme.vbox(8)
 	v.size_flags_horizontal = W.EXPAND_FILL
 	v:add_child(UITheme.caption(title, 11, UITheme.TEXT_3))
-	local g = Grid.new(2, 12, 6)
+	local g = Grid.new(2, 12, 8)
+	g.size_flags_horizontal = W.EXPAND_FILL
 	for _, k in ipairs(keys) do
-		g:add_child(keycap(k[1]))
+		local cap = keycap(k[1])
+		cap.size_flags_vertical = W.SHRINK_BEGIN
+		g:add_child(cap)
 		local d = UITheme.label(k[2], 13, 500, UITheme.TEXT_2)
-		d.size_flags_vertical = W.SHRINK_CENTER
+		d:set_autowrap(true)
+		d:set_min_size(Vector2.new(100, 0))
+		d.size_flags_horizontal = W.EXPAND_FILL
+		d.size_flags_vertical = W.SHRINK_BEGIN
 		g:add_child(d)
 	end
 	v:add_child(g)
@@ -715,7 +784,12 @@ function HelpOverlay.refresh_locale(self)
 end
 
 function HelpOverlay.apply_layout(self)
-	if self.is_open and self._built_compact ~= (if self.ctx.compact then 1 else 0) then
+	local narrow = if self:_panel_width() < 860 then 1 else 0
+	if
+		self.is_open
+		and (self._built_compact ~= (if self.ctx.compact then 1 else 0) or self._built_narrow ~= narrow)
+	then
+		self._built_narrow = narrow
 		self:_build()
 	end
 	self:_place()
